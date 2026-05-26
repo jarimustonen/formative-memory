@@ -2,9 +2,9 @@
 
 OpenClaw plugin implementing a biologically-inspired associative memory system. Standalone repo; installs as an OpenClaw extension.
 
-## Maintenance
+## Issue tracking
 
-Internal development artifacts (issues, deploy scripts, release tracking, development skills) are in the private repo: [formative-memory-maintenance](https://github.com/jarimustonen/formative-memory-maintenance)
+Issues live in `issues/` and are managed with [`issuectl`](https://github.com/jarimustonen/issuectl). Use the `/issue` skill or `issuectl list` from the CLI. See `.issuectl/AGENTS.md` for policy.
 
 ## Gitignored directories
 

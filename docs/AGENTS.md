@@ -11,6 +11,3 @@ Plugin documentation for the formative-memory OpenClaw plugin.
 | `glossary.md` | Terminology reference |
 | `openclaw-memory-coexistence.md` | Comparison and coexistence with OpenClaw memory systems |
 
-## Maintenance
-
-OpenClaw upstream release impact tracking has moved to [formative-memory-maintenance](https://github.com/jarimustonen/formative-memory-maintenance).
