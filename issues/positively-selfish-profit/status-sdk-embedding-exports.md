@@ -67,7 +67,6 @@ Live-tested with an isolated local bot on top of `2026.4.14`:
   - `openclaw memory index` — factory call succeeded, 1/1 files indexed
   - `openclaw memory search "marine arthropod lifespan" --min-score 0` — returned the expected chunk ("crustaceans with a hard exoskeleton") with score 0.17, confirming real vector similarity (no keyword overlap)
 
-Testing workflow documented at `~/Sources/homebase/infra/openclaw/AGENTS-PR-LIVE-TESTING.md`.
 
 ## Next actions
 
