@@ -3,13 +3,16 @@ created: 2026-05-27
 updated: 2026-05-27
 type: chore
 assignee: jari
-status: in-progress
+status: done
 priority: high
 epic: peculiarly-subdued-cherry
 labels: [v0.6]
 commits:
 - hash: 5274fe1
   summary: integration test harness w/ smoke + happy-path + provider-matrix
+- hash: 7171db3
+  summary: apply panel-recommended fixes (hard preconditions, registerService capture, positive consolidation assertion)
+closed: 2026-05-27
 ---
 
 # Integration test harness against OpenClaw host
