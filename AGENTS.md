@@ -16,3 +16,4 @@ Issues live in `issues/` and are managed with [`issuectl`](https://github.com/ja
 - `docs/how-memory-works.md` — how the memory system works
 - `docs/glossary.md` — terminology reference
 - `docs/openclaw-memory-coexistence.md` — comparison and coexistence with OpenClaw built-in memory
+- `docs/v0.6/compat-audit.md` — v0.6 milestone gate: static-analysis compat audit for OpenClaw v2026.5.26 (live boot still pending)
