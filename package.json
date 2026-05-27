@@ -41,6 +41,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:all": "pnpm test && pnpm test:integration",
     "version": "node -e \"const m=require('./openclaw.plugin.json');m.version=require('./package.json').version;require('fs').writeFileSync('openclaw.plugin.json',JSON.stringify(m,null,2)+'\\n')\" && git add openclaw.plugin.json"
   },
   "dependencies": {
@@ -50,7 +52,7 @@
     "@rolldown/binding-darwin-arm64": "1.0.0-rc.12",
     "@types/node": "^22.10.0",
     "@vitest/coverage-v8": "^4.0.18",
-    "openclaw": "^2026.5.12",
+    "openclaw": "2026.5.12",
     "oxfmt": "0.35.0",
     "oxlint": "^1.50.0",
     "tsdown": "^0.20.3",

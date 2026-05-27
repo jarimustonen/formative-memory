@@ -463,10 +463,16 @@ filtering. Query text is never included in logs by default — set
 ```bash
 pnpm install          # Install dependencies
 pnpm build            # Build (tsdown)
-pnpm test             # Run tests (vitest)
+pnpm test             # Unit tests (src/**/*.test.ts)
+pnpm test:integration # Integration harness against pinned OpenClaw SDK
+pnpm test:all         # Both
 pnpm lint             # Lint (oxlint)
 pnpm check            # Full check (format + typecheck + lint)
 ```
+
+The integration harness boots the plugin through OpenClaw's real
+`capturePluginRegistration` to catch host-contract drift; see
+[`docs/integration-test-strategy.md`](docs/integration-test-strategy.md).
 
 Requires Node.js >= 22.12.0, pnpm 10.x.
 
