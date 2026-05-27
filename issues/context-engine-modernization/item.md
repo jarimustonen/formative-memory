@@ -7,6 +7,11 @@ status: in-progress
 priority: normal
 epic: peculiarly-subdued-cherry
 labels: [v0.6]
+commits:
+- hash: c829de7
+  summary: adopt runtime ctx + declare host capabilities
+- hash: 62a0057
+  summary: apply review findings — fail-fast workspace, conditional capabilities
 ---
 
 # Context engine modernization (host capabilities, runtime context, checkpoint reuse)
