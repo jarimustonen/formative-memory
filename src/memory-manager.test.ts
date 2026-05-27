@@ -8,17 +8,25 @@ import { MemoryManager, buildFtsQueries } from "./memory-manager.ts";
 let memDir: string;
 let manager: MemoryManager;
 
-// Fake embedder: uses character frequencies as a simple vector
+// Fake embedder: uses character frequencies as a simple vector.
+// Same vector for query and document — the test fake doesn't model
+// asymmetric sub-spaces; it just needs cosine similarity to work.
+function charFreqEmbed(text: string): number[] {
+  const vec = Array.from({ length: 26 }, () => 0);
+  for (const char of text.toLowerCase()) {
+    const idx = char.charCodeAt(0) - 97;
+    if (idx >= 0 && idx < 26) vec[idx]++;
+  }
+  const norm = Math.sqrt(vec.reduce((s, v) => s + v * v, 0)) || 1;
+  return vec.map((v) => v / norm);
+}
+
 const fakeEmbedder: EmbeddingProvider = {
-  async embed(text: string): Promise<number[]> {
-    const vec = Array.from({ length: 26 }, () => 0);
-    for (const char of text.toLowerCase()) {
-      const idx = char.charCodeAt(0) - 97;
-      if (idx >= 0 && idx < 26) vec[idx]++;
-    }
-    // Normalize
-    const norm = Math.sqrt(vec.reduce((s, v) => s + v * v, 0)) || 1;
-    return vec.map((v) => v / norm);
+  async embedQuery(text: string): Promise<number[]> {
+    return charFreqEmbed(text);
+  },
+  async embedDocument(text: string): Promise<number[]> {
+    return charFreqEmbed(text);
   },
 };
 
@@ -279,11 +287,13 @@ describe("BM25-only search", () => {
   let bm25Manager: MemoryManager;
 
   // Embedder that always fails — forces BM25-only mode
+  async function failingEmbed(): Promise<number[]> {
+    const { EmbeddingCircuitOpenError } = await import("./embedding-circuit-breaker.ts");
+    throw new EmbeddingCircuitOpenError();
+  }
   const failingEmbedder: EmbeddingProvider = {
-    async embed(_text: string): Promise<number[]> {
-      const { EmbeddingCircuitOpenError } = await import("./embedding-circuit-breaker.ts");
-      throw new EmbeddingCircuitOpenError();
-    },
+    embedQuery: failingEmbed,
+    embedDocument: failingEmbed,
   };
 
   beforeEach(() => {

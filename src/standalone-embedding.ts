@@ -155,11 +155,14 @@ function geminiHeaders(apiKey: string): HeadersInit {
   };
 }
 
+type GeminiTaskType = "RETRIEVAL_QUERY" | "RETRIEVAL_DOCUMENT";
+
 async function geminiEmbedSingle(
   text: string,
   apiKey: string,
   model: string,
   timeoutMs: number,
+  taskType?: GeminiTaskType,
 ): Promise<number[]> {
   const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:embedContent`;
   const response = await fetchWithTimeout(
@@ -170,6 +173,7 @@ async function geminiEmbedSingle(
       body: JSON.stringify({
         model: `models/${model}`,
         content: { parts: [{ text }] },
+        ...(taskType ? { taskType } : {}),
       }),
     },
     timeoutMs,
@@ -199,6 +203,7 @@ async function geminiEmbedBatchChunk(
   apiKey: string,
   model: string,
   timeoutMs: number,
+  taskType?: GeminiTaskType,
 ): Promise<number[][]> {
   const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:batchEmbedContents`;
   const response = await fetchWithTimeout(
@@ -210,6 +215,7 @@ async function geminiEmbedBatchChunk(
         requests: texts.map((text) => ({
           model: `models/${model}`,
           content: { parts: [{ text }] },
+          ...(taskType ? { taskType } : {}),
         })),
       }),
     },
@@ -245,11 +251,12 @@ async function geminiEmbed(
   apiKey: string,
   model: string,
   timeoutMs: number,
+  taskType?: GeminiTaskType,
 ): Promise<number[][]> {
   if (texts.length === 0) return [];
 
   if (texts.length === 1) {
-    const result = await geminiEmbedSingle(texts[0], apiKey, model, timeoutMs);
+    const result = await geminiEmbedSingle(texts[0], apiKey, model, timeoutMs, taskType);
     return [result];
   }
 
@@ -257,7 +264,7 @@ async function geminiEmbed(
   const results: number[][] = [];
   for (let i = 0; i < texts.length; i += GEMINI_BATCH_LIMIT) {
     const chunk = texts.slice(i, i + GEMINI_BATCH_LIMIT);
-    const chunkResults = await geminiEmbedBatchChunk(chunk, apiKey, model, timeoutMs);
+    const chunkResults = await geminiEmbedBatchChunk(chunk, apiKey, model, timeoutMs, taskType);
     results.push(...chunkResults);
   }
   return results;
@@ -283,12 +290,16 @@ function createGeminiProvider(apiKey: string, model?: string): MemoryEmbeddingPr
   return {
     id: "gemini",
     model: resolvedModel,
+    // Gemini embedding sub-spaces: RETRIEVAL_QUERY for search-side embeds,
+    // RETRIEVAL_DOCUMENT for stored content. Tagging both sides lifts recall
+    // measurably on text-embedding-004+; omitting it falls back to a generic
+    // sub-space that mixes the two.
     async embedQuery(text: string): Promise<number[]> {
-      const [result] = await geminiEmbed([text], apiKey, resolvedModel, 30_000);
+      const [result] = await geminiEmbed([text], apiKey, resolvedModel, 30_000, "RETRIEVAL_QUERY");
       return result;
     },
     async embedBatch(texts: string[]): Promise<number[][]> {
-      return geminiEmbed(texts, apiKey, resolvedModel, 60_000);
+      return geminiEmbed(texts, apiKey, resolvedModel, 60_000, "RETRIEVAL_DOCUMENT");
     },
   };
 }

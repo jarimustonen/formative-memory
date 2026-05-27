@@ -10,14 +10,16 @@ const mockEmbedQuery = vi.fn(async (_text: string) => {
   return Array.from({ length: 1536 }, () => Math.random());
 });
 
+const mockEmbedBatch = vi.fn(async (texts: string[]) =>
+  texts.map(() => Array.from({ length: 1536 }, () => Math.random())),
+);
+
 const mockCreate = vi.fn(async () => ({
   provider: {
     id: "openai",
     model: "text-embedding-3-small",
     embedQuery: mockEmbedQuery,
-    embedBatch: vi.fn(async (texts: string[]) =>
-      texts.map(() => Array.from({ length: 1536 }, () => Math.random())),
-    ),
+    embedBatch: mockEmbedBatch,
   },
 }));
 
@@ -111,12 +113,16 @@ beforeEach(() => {
     defaultModel: "text-embedding-3-small",
     create: mockCreate,
   }));
+  mockEmbedBatch.mockClear();
+  mockEmbedBatch.mockImplementation(async (texts: string[]) =>
+    texts.map(() => Array.from({ length: 1536 }, () => Math.random())),
+  );
   mockCreate.mockImplementation(async () => ({
     provider: {
       id: "openai",
       model: "text-embedding-3-small",
       embedQuery: mockEmbedQuery,
-      embedBatch: vi.fn(),
+      embedBatch: mockEmbedBatch,
     },
   }));
   mockListProviders.mockImplementation(() => [
@@ -490,6 +496,50 @@ describe("provider resolution", () => {
       expect.objectContaining({ model: "text-embedding-3-small" }),
     );
   });
+
+  // Asymmetric input types (v2026.4.26): the upstream EmbeddingProviderOptions
+  // accepts queryInputType + documentInputType strings that providers like
+  // Voyage and Cohere stamp onto the request. The plugin forwards them
+  // verbatim through resolveEmbeddingProvider → adapter.create — adapters that
+  // don't use them ignore the fields.
+  it("forwards asymmetric input types to adapter.create()", async () => {
+    const api = fakeApi({
+      embedding: {
+        provider: "openai",
+        queryInputType: "query",
+        documentInputType: "document",
+      },
+    });
+    plugin.register(api as any);
+    const tools = getTools(api);
+    const storeTool = tools.find((t: any) => t.name === "memory_store")!;
+
+    await storeTool.execute("call-1", { content: "asymmetric", type: "fact" });
+
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryInputType: "query",
+        documentInputType: "document",
+      }),
+    );
+  });
+
+  // The store path calls embedBatch (documents); the search path calls
+  // embedQuery. The two methods exist precisely so providers can apply their
+  // document-vs-query sub-spaces (Voyage input_type, Gemini taskType, etc.).
+  it("routes store through embedBatch and search through embedQuery", async () => {
+    const api = fakeApi({ embedding: { provider: "openai" } });
+    plugin.register(api as any);
+    const tools = getTools(api);
+    const storeTool = tools.find((t: any) => t.name === "memory_store")!;
+    const searchTool = tools.find((t: any) => t.name === "memory_search")!;
+
+    await storeTool.execute("call-store", { content: "doc body", type: "fact" });
+    await searchTool.execute("call-search", { query: "doc body" });
+
+    expect(mockEmbedBatch).toHaveBeenCalledWith(["doc body"]);
+    expect(mockEmbedQuery).toHaveBeenCalledWith("doc body");
+  });
 });
 
 // ===========================================================================
@@ -549,7 +599,7 @@ describe("LM Studio adapter (v2026.4.12 #53248)", () => {
       id: "lm-studio",
       model: "text-embedding-nomic-embed-text-v1.5",
       embedQuery: vi.fn(async () => Array.from({ length: 768 }, () => 0.1)),
-      embedBatch: vi.fn(),
+      embedBatch: vi.fn(async (texts: string[]) => texts.map(() => Array.from({ length: 1536 }, () => Math.random()))),
     };
     const lmCreate = vi.fn(async () => ({ provider: lmProvider }));
     mockGetProvider.mockImplementation((id: any) =>
@@ -585,7 +635,7 @@ describe("Ollama adapter (v2026.4.14 #63429/#66078/#66163)", () => {
         id: "ollama",
         model: "nomic-embed-text",
         embedQuery: vi.fn(async () => Array.from({ length: 768 }, () => 0.2)),
-        embedBatch: vi.fn(),
+        embedBatch: vi.fn(async (texts: string[]) => texts.map(() => Array.from({ length: 1536 }, () => Math.random()))),
       },
       runtime: {
         id: "ollama",
@@ -627,7 +677,7 @@ describe("Ollama adapter (v2026.4.14 #63429/#66078/#66163)", () => {
         id: "ollama",
         model: "nomic-embed-text",
         embedQuery: vi.fn(async () => Array.from({ length: 768 }, () => 0.2)),
-        embedBatch: vi.fn(),
+        embedBatch: vi.fn(async (texts: string[]) => texts.map(() => Array.from({ length: 1536 }, () => Math.random()))),
       },
     }));
     mockGetProvider.mockImplementation((id: any) =>
@@ -655,7 +705,7 @@ describe("Ollama adapter (v2026.4.14 #63429/#66078/#66163)", () => {
         id: "ollama",
         model: "mxbai-embed-large",
         embedQuery: vi.fn(async () => Array.from({ length: 1024 }, () => 0.3)),
-        embedBatch: vi.fn(),
+        embedBatch: vi.fn(async (texts: string[]) => texts.map(() => Array.from({ length: 1536 }, () => Math.random()))),
       },
     }));
     mockGetProvider.mockImplementation((id: any) =>
@@ -929,7 +979,7 @@ describe("provider init errors are not circuit breaker failures", () => {
           id: "openai",
           model: "m",
           embedQuery: mockEmbedQuery,
-          embedBatch: vi.fn(),
+          embedBatch: vi.fn(async (texts: string[]) => texts.map(() => Array.from({ length: 1536 }, () => Math.random()))),
         },
       };
     });
@@ -969,7 +1019,7 @@ describe("provider promise retry after failure", () => {
           id: "openai",
           model: "m",
           embedQuery: mockEmbedQuery,
-          embedBatch: vi.fn(),
+          embedBatch: vi.fn(async (texts: string[]) => texts.map(() => Array.from({ length: 1536 }, () => Math.random()))),
         },
       };
     });

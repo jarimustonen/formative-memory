@@ -19,11 +19,17 @@ import {
 /**
  * Embedding provider interface.
  *
+ * Split into query vs. document because several providers (Voyage, Cohere,
+ * Mistral, Gemini) embed retrieval queries and stored documents into
+ * different sub-spaces. The plugin doesn't pick the sub-space itself — it
+ * just calls the right method so the underlying provider can.
+ *
  * Timeout is enforced by the circuit breaker via Promise.race — the
  * provider does not need to support AbortSignal.
  */
 export type EmbeddingProvider = {
-  embed(text: string): Promise<number[]>;
+  embedQuery(text: string): Promise<number[]>;
+  embedDocument(text: string): Promise<number[]>;
 };
 
 export type SearchResult = {
@@ -76,7 +82,7 @@ export class MemoryManager {
     // retrievable via BM25/FTS. Embedding can be backfilled later.
     let embedding: number[] | null = null;
     try {
-      embedding = await this.embedder.embed(params.content);
+      embedding = await this.embedder.embedDocument(params.content);
     } catch (error) {
       // Expected breaker/timeout errors → store without embedding.
       // Unexpected errors (auth, config, bugs) → rethrow.
@@ -133,7 +139,7 @@ export class MemoryManager {
     // Try embedding; fall back to BM25-only if embedding fails (circuit breaker, timeout, etc.)
     let queryEmbedding: number[] | null = null;
     try {
-      queryEmbedding = await this.embedder.embed(query);
+      queryEmbedding = await this.embedder.embedQuery(query);
     } catch (error) {
       // Expected breaker/timeout errors → BM25 fallback.
       // Unexpected errors (auth, config, bugs) → rethrow so callers notice.

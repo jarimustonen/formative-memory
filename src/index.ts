@@ -305,8 +305,16 @@ async function resolveEmbeddingProvider(
   agentDir?: string,
   model?: string,
   logger?: Logger,
+  asymmetricInputTypes?: { queryInputType?: string; documentInputType?: string },
 ): Promise<MemoryEmbeddingProvider> {
   const errors: string[] = [];
+  // Asymmetric input types are baked into the provider at construction. They
+  // are forwarded to every registry adapter — adapters that don't support
+  // asymmetric input ignore the fields.
+  const inputTypes = {
+    queryInputType: asymmetricInputTypes?.queryInputType,
+    documentInputType: asymmetricInputTypes?.documentInputType,
+  };
 
   if (providerId === "auto") {
     const adapters = listMemoryEmbeddingProviders()
@@ -323,6 +331,7 @@ async function resolveEmbeddingProvider(
           config: openclawConfig,
           agentDir,
           model: adapter.defaultModel ?? "",
+          ...inputTypes,
         });
         if (result.provider) return result.provider;
       } catch (err) {
@@ -351,6 +360,7 @@ async function resolveEmbeddingProvider(
         config: openclawConfig,
         agentDir,
         model: model ?? adapter.defaultModel ?? "",
+        ...inputTypes,
       });
       if (result.provider) return result.provider;
       errors.push(`${providerId}: registry adapter returned no provider instance`);
@@ -494,6 +504,10 @@ function createWorkspace(
           currentAgentDir,
           effectiveModel,
           logger,
+          {
+            queryInputType: config.embedding.queryInputType,
+            documentInputType: config.embedding.documentInputType,
+          },
         );
 
         // Persist identity on first successful resolution — locks in the
@@ -524,11 +538,24 @@ function createWorkspace(
 
   // Provider init is outside the circuit breaker — config/auth errors
   // are hard failures, not transient network issues. Only the actual
-  // embedQuery() call is protected by the breaker.
+  // embed call is protected by the breaker.
+  //
+  // Query and document are routed to the provider's distinct entry points
+  // so providers that embed retrieval queries and stored documents into
+  // different sub-spaces (Voyage, Cohere, Mistral, Gemini) get the right
+  // sub-space per call. Provider implementations decide what the sub-space
+  // means; the plugin just calls the right method.
   const embedder = {
-    async embed(text: string): Promise<number[]> {
+    async embedQuery(text: string): Promise<number[]> {
       const provider = await getProvider();
       return circuitBreaker.call(() => provider.embedQuery(text));
+    },
+    async embedDocument(text: string): Promise<number[]> {
+      const provider = await getProvider();
+      return circuitBreaker.call(async () => {
+        const [vec] = await provider.embedBatch([text]);
+        return vec;
+      });
     },
   };
 
