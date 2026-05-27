@@ -12,6 +12,8 @@ labels:
 commits:
 - hash: a854288
   summary: adopt asymmetric query/document embedding paths
+- hash: 4dbafda
+  summary: validate batch response + plumb asymmetric input to standalone
 ---
 
 # Embedding stack modernization (asymmetric input, local providers, resolution)
