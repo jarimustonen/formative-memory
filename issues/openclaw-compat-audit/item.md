@@ -12,6 +12,13 @@ labels:
 - blocks:compaction-safety
 - blocks:codex-harness-compat
 - blocks:production-rollout-v06
+commits:
+- hash: 436ad98
+  summary: add static-analysis compat audit for v2026.5.26
+- hash: 268247a
+  summary: tighten audit per llm-review (conditional priorities, expanded live verification)
+- hash: e51259d
+  summary: link compat audit from AGENTS.md
 ---
 
 # Compat audit: plugin on OpenClaw v2026.5.26 (Sylvia + Metka)
