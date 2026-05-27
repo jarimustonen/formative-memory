@@ -227,6 +227,55 @@ describe("plugin registration", () => {
     expect(engine.dispose).toBeTypeOf("function");
   });
 
+  it("context engine factory accepts ctx (agentDir, workspaceDir)", () => {
+    const api = fakeApi();
+    plugin.register(api as any);
+
+    const factory = api.registerContextEngine.mock.calls[0][1] as Function;
+    const engine = factory({ agentDir: tmpDir, workspaceDir: tmpDir });
+    expect(engine.info.id).toBe("associative-memory");
+  });
+
+  it("declares host capabilities based on config", () => {
+    // Defaults from memoryConfigSchema: requireEmbedding=true, autoCapture=true.
+    const api = fakeApi();
+    plugin.register(api as any);
+    const opts = api.registerContextEngine.mock.calls[0][2] as { capabilities?: string[] } | undefined;
+    expect(opts?.capabilities).toEqual(["needs-embedding-provider", "needs-llm-completion"]);
+  });
+
+  it("omits both capabilities when both features are disabled", () => {
+    const api = fakeApi({ requireEmbedding: false, autoCapture: false });
+    plugin.register(api as any);
+    const opts = api.registerContextEngine.mock.calls[0][2] as { capabilities?: string[] } | undefined;
+    expect(opts?.capabilities).toEqual([]);
+  });
+
+  it("omits embedding capability when requireEmbedding is false", () => {
+    const api = fakeApi({ requireEmbedding: false, autoCapture: true });
+    plugin.register(api as any);
+    const opts = api.registerContextEngine.mock.calls[0][2] as { capabilities?: string[] } | undefined;
+    expect(opts?.capabilities).toEqual(["needs-llm-completion"]);
+  });
+
+  it("fails fast on conflicting workspaceDir between callers", () => {
+    const api = fakeApi();
+    plugin.register(api as any);
+
+    const toolFactory = api.registerTool.mock.calls[0][0] as Function;
+    toolFactory({ workspaceDir: tmpDir, agentDir: tmpDir, config: {} });
+
+    const engineFactory = api.registerContextEngine.mock.calls[0][1] as Function;
+    const otherDir = join(tmpDir, "other");
+    mkdirSync(otherDir, { recursive: true });
+    const engine = engineFactory({ workspaceDir: otherDir });
+    expect(() => engine.info.id).not.toThrow(); // info is static
+    expect(() => engine.compact({ sessionId: "s", sessionFile: "/tmp/x", messages: [], prePromptMessageCount: 0 })).not.toThrow();
+    // The conflict surfaces when a workspace-touching closure runs:
+    expect(() => engine.assemble({ messages: [{ role: "user", content: "hi" }], sessionId: "s", sessionFile: "/tmp/x", prePromptMessageCount: 0 }))
+      .rejects.toThrow(/Concurrent or mixed workspaces/);
+  });
+
   it("registers a memory prompt section builder", () => {
     const api = fakeApi();
     plugin.register(api as any);

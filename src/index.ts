@@ -909,18 +909,51 @@ const associativeMemoryPlugin = {
     // construct the workspace before any tool call. Lazy getters and decoupled
     // init keep this safe in either order.
     let workspace: ManagedWorkspace | null = null;
+    let workspaceBoundDir: string | null = null;
     let startupTasksTriggered = false;
 
     const getAgentDir = (): string | undefined => runtimePaths.agentDir;
 
     const getStateDir = (): string | undefined => runtimePaths.stateDir;
 
-    const getWorkspace = (workspaceDir: string): ManagedWorkspace => {
-      if (!workspace) {
-        workspace = createWorkspace(
-          config, workspaceDir, openclawConfig, getAgentDir, log, api.resolvePath, getStateDir,
+    // Fail-fast on conflicting agentDir from concurrent factory contexts (tool,
+    // engine, startup service). First non-undefined value wins; later disagreeing
+    // values throw so auth resolution can't silently bind to the wrong agent.
+    const seedAgentDir = (next: string | undefined, source: string): void => {
+      if (!next) return;
+      if (runtimePaths.agentDir && runtimePaths.agentDir !== next) {
+        throw new Error(
+          `Formative Memory received conflicting agentDir values: ` +
+          `"${runtimePaths.agentDir}" already set, "${next}" from ${source}. ` +
+          `Multi-agent registration is not supported.`,
         );
       }
+      runtimePaths.agentDir = next;
+    };
+
+    // The plugin caches a single ManagedWorkspace per registration. Different
+    // callers (tools, context engine, commands) must agree on the directory:
+    // if they don't, we fail loudly rather than silently using the first one's
+    // database. The "." placeholder used by commands and old-SDK ctx-less
+    // factories is treated as "no preference" — it aliases to whatever was
+    // already bound rather than triggering a mismatch.
+    // See architecture.md "Workspace isolation".
+    const getWorkspace = (workspaceDir: string): ManagedWorkspace => {
+      if (workspace) {
+        const isUnspecified = workspaceDir === ".";
+        if (!isUnspecified && workspaceBoundDir !== workspaceDir) {
+          throw new Error(
+            `Formative Memory was initialized for workspaceDir="${workspaceBoundDir}", ` +
+            `but a later caller requested "${workspaceDir}". ` +
+            `Concurrent or mixed workspaces in one plugin registration are unsupported.`,
+          );
+        }
+        return workspace;
+      }
+      workspaceBoundDir = workspaceDir;
+      workspace = createWorkspace(
+        config, workspaceDir, openclawConfig, getAgentDir, log, api.resolvePath, getStateDir,
+      );
       return workspace;
     };
 
@@ -939,7 +972,7 @@ const associativeMemoryPlugin = {
     api.registerTool(
       (ctx) => {
         const workspaceDir = ctx.workspaceDir ?? ctx.agentDir ?? ".";
-        runtimePaths.agentDir ??= ctx.agentDir;
+        seedAgentDir(ctx.agentDir, "tool-factory");
         // First tool call triggers startup tasks (migration + cleanup).
         // Workspace may already exist from context engine, but init runs here.
         const ws = getWorkspace(workspaceDir);
@@ -1031,38 +1064,37 @@ const associativeMemoryPlugin = {
 
     // Context engine and commands use the same workspace as tools.
     // Workspace is created lazily on first access (tool call or engine use).
-    //
-    // Host capabilities (v2026.5.22): we declare what the engine needs so the
-    // runtime can route around missing providers — when an embedding provider
-    // is unavailable, recall degrades to BM25-only via the circuit breaker
-    // (see EmbeddingCircuitBreaker / resolveEmbeddingProvider). LLM completion
-    // is optional: without it, autoCapture extraction and consolidation skip
-    // cleanly. The third options arg is ignored by older SDKs that only read
-    // (id, factory), keeping this backward-compatible.
     const contextEngineFactory = (ctx?: { agentDir?: string; workspaceDir?: string }) => {
       // Seed runtime paths from the factory ctx so the workspace and embedding
       // provider can resolve auth without waiting for the first tool call.
-      if (ctx?.agentDir) runtimePaths.agentDir ??= ctx.agentDir;
+      seedAgentDir(ctx?.agentDir, "context-engine-factory");
+      const wsDir = ctx?.workspaceDir ?? ".";
+      const ws = () => getWorkspace(wsDir);
       return createAssociativeMemoryContextEngine({
-        getManager: () => getWorkspace(ctx?.workspaceDir ?? ".").manager,
-        isBm25Only: () => getWorkspace(ctx?.workspaceDir ?? ".").circuitBreaker.isBm25Only(),
+        getManager: () => ws().manager,
+        isBm25Only: () => ws().circuitBreaker.isBm25Only(),
         logger: log,
         ledger,
-        getDb: () => getWorkspace(ctx?.workspaceDir ?? ".").manager.getDatabase(),
-        getLogPath: () => join(getWorkspace(ctx?.workspaceDir ?? ".").memoryDir, "retrieval.log"),
+        getDb: () => ws().manager.getDatabase(),
+        getLogPath: () => join(ws().memoryDir, "retrieval.log"),
         autoCapture: config.autoCapture,
         getLlmConfig: () => resolveLlmConfig(openclawConfig, runtimePaths.agentDir, config),
         activeMemoryEnabled,
-        getSalienceContent: () => readSalienceContent(getWorkspace(ctx?.workspaceDir ?? ".").memoryDir, log),
+        getSalienceContent: () => readSalienceContent(ws().memoryDir, log),
       });
     };
+    // Host capabilities (v2026.5.22): declared conditionally so a BM25-only
+    // configuration (requireEmbedding=false) does not advertise a hard
+    // embedding need, and autoCapture=false does not advertise an LLM need.
+    // Older SDKs (< v2026.5.22) ignore the third arg.
+    const capabilities: string[] = [];
+    if (config.requireEmbedding) capabilities.push("needs-embedding-provider");
+    if (config.autoCapture) capabilities.push("needs-llm-completion");
     (api.registerContextEngine as (
       id: string,
       factory: typeof contextEngineFactory,
       opts?: { capabilities?: readonly string[] },
-    ) => void)(CONTEXT_ENGINE_ID, contextEngineFactory, {
-      capabilities: ["needs-embedding-provider", "needs-llm-completion"],
-    });
+    ) => void)(CONTEXT_ENGINE_ID, contextEngineFactory, { capabilities });
 
     api.registerCommand({
       name: "memory-sleep",
