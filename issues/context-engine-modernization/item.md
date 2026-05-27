@@ -3,7 +3,7 @@ created: 2026-05-27
 updated: 2026-05-27
 type: improvement
 assignee: jari
-status: open
+status: in-progress
 priority: normal
 epic: peculiarly-subdued-cherry
 labels: [v0.6]

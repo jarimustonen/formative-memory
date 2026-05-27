@@ -82,6 +82,12 @@ flowchart TD
 
 **Workspace isolation** — each unique combination of memory directory, embedding model, and API key gets its own manager instance, circuit breaker, and database. The plugin tracks the most recently accessed workspace so the context engine and tools coordinate on the same state. This assumes a single active workspace per process — concurrent multi-workspace use within one OpenClaw process is not supported.
 
+**Host capabilities** — `registerContextEngine()` declares `needs-embedding-provider` and `needs-llm-completion`. Both are advisory: when an embedding provider cannot be resolved, `EmbeddingCircuitBreaker` opens and recall continues in BM25-only mode; when no LLM credentials are present, auto-capture extraction and `/memory-sleep` consolidation merge steps skip cleanly with a logged warning. The runtime may use these declarations to surface missing-provider hints to operators, but the plugin remains functional without them.
+
+**Checkpoint reuse** — the engine returns `ownsCompaction: false` and delegates compaction to the runtime via `delegateCompactionToRuntime`. The new `assemble()` checkpoint-reuse path (v2026.5.12) would let an engine signal that an already-assembled context can be reused across turns until its semantic state changes. Adopting this is **deferred for v0.6**: our recall pipeline is intentionally per-turn (the deduplication ledger and temporal injection both depend on transcript position), so a stable epoch is not currently meaningful. The cache inside `assemble()` already short-circuits redundant recall on identical transcripts via fingerprint + ledger version, which covers the common case. Revisit once compaction-driven cache invalidation becomes a measured bottleneck.
+
+**Compaction events** — the engine does not subscribe to runtime compaction events. The `assemble()` cache resets reactively when the message count decreases (compaction signature), which works regardless of the runtime's internal event names (`compaction_start` / `compaction_end` in v2026.4.20+). No code path depends on the old event names, so the v2026.4.20 rename is a no-op for this plugin.
+
 ## Storage model
 
 ### SQLite (canonical source)

@@ -400,13 +400,15 @@ type ManagedWorkspace = {
 };
 
 /**
- * WORKAROUND: ContextEngineFactory receives no runtime context (agentDir,
- * workspaceDir) from OpenClaw. We work around this with:
+ * The ContextEngine factory receives a runtime context (agentDir,
+ * workspaceDir, config) from OpenClaw at construction time. We still keep
+ * lazy/self-healing behavior because the engine may be constructed before
+ * a tool call has populated all runtime paths (e.g. heartbeat sessions
+ * with no agentDir, or pre-startup-service registrations with no stateDir):
  *
  * 1. Lazy getters — agentDir is resolved dynamically via getAgentDir() at
- *    each embed call, not captured once at construction time. This allows
- *    the workspace to be created before agentDir is known (e.g. heartbeat)
- *    and self-heal when a tool call later provides it.
+ *    each embed call, not captured once at construction time. The factory
+ *    ctx seeds it when available; later tool calls fill in any gaps.
  *
  * 2. Decoupled init — startup tasks (migration, cleanup) are tracked with a
  *    separate flag, not tied to workspace creation. This prevents them from
@@ -416,8 +418,6 @@ type ManagedWorkspace = {
  * 3. Non-permanent provider caching — when embedding resolution fails due
  *    to missing agentDir, the error is NOT permanently cached. Subsequent
  *    calls can retry once agentDir becomes available.
- *
- * This will be removed when OpenClaw passes context to ContextEngineFactory.
  */
 function createWorkspace(
   config: AssociativeMemoryConfig,
@@ -904,10 +904,10 @@ const associativeMemoryPlugin = {
     };
 
     // Single lazy workspace — created on first access, shared by all consumers.
-    // WORKAROUND: Context engine factory receives no runtime context from OpenClaw,
-    // so the workspace may be created by heartbeat/cron before any tool call.
-    // We use lazy getters for agentDir and decouple init from workspace creation
-    // to handle this safely.
+    // The context engine factory now receives ctx (agentDir, workspaceDir) and
+    // seeds runtimePaths up-front, but heartbeat/cron sessions may still
+    // construct the workspace before any tool call. Lazy getters and decoupled
+    // init keep this safe in either order.
     let workspace: ManagedWorkspace | null = null;
     let startupTasksTriggered = false;
 
@@ -1031,20 +1031,38 @@ const associativeMemoryPlugin = {
 
     // Context engine and commands use the same workspace as tools.
     // Workspace is created lazily on first access (tool call or engine use).
-    api.registerContextEngine(CONTEXT_ENGINE_ID, () =>
-      createAssociativeMemoryContextEngine({
-        getManager: () => getWorkspace(".").manager,
-        isBm25Only: () => getWorkspace(".").circuitBreaker.isBm25Only(),
+    //
+    // Host capabilities (v2026.5.22): we declare what the engine needs so the
+    // runtime can route around missing providers — when an embedding provider
+    // is unavailable, recall degrades to BM25-only via the circuit breaker
+    // (see EmbeddingCircuitBreaker / resolveEmbeddingProvider). LLM completion
+    // is optional: without it, autoCapture extraction and consolidation skip
+    // cleanly. The third options arg is ignored by older SDKs that only read
+    // (id, factory), keeping this backward-compatible.
+    const contextEngineFactory = (ctx?: { agentDir?: string; workspaceDir?: string }) => {
+      // Seed runtime paths from the factory ctx so the workspace and embedding
+      // provider can resolve auth without waiting for the first tool call.
+      if (ctx?.agentDir) runtimePaths.agentDir ??= ctx.agentDir;
+      return createAssociativeMemoryContextEngine({
+        getManager: () => getWorkspace(ctx?.workspaceDir ?? ".").manager,
+        isBm25Only: () => getWorkspace(ctx?.workspaceDir ?? ".").circuitBreaker.isBm25Only(),
         logger: log,
         ledger,
-        getDb: () => getWorkspace(".").manager.getDatabase(),
-        getLogPath: () => join(getWorkspace(".").memoryDir, "retrieval.log"),
+        getDb: () => getWorkspace(ctx?.workspaceDir ?? ".").manager.getDatabase(),
+        getLogPath: () => join(getWorkspace(ctx?.workspaceDir ?? ".").memoryDir, "retrieval.log"),
         autoCapture: config.autoCapture,
         getLlmConfig: () => resolveLlmConfig(openclawConfig, runtimePaths.agentDir, config),
         activeMemoryEnabled,
-        getSalienceContent: () => readSalienceContent(getWorkspace(".").memoryDir, log),
-      }),
-    );
+        getSalienceContent: () => readSalienceContent(getWorkspace(ctx?.workspaceDir ?? ".").memoryDir, log),
+      });
+    };
+    (api.registerContextEngine as (
+      id: string,
+      factory: typeof contextEngineFactory,
+      opts?: { capabilities?: readonly string[] },
+    ) => void)(CONTEXT_ENGINE_ID, contextEngineFactory, {
+      capabilities: ["needs-embedding-provider", "needs-llm-completion"],
+    });
 
     api.registerCommand({
       name: "memory-sleep",
