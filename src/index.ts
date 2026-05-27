@@ -35,7 +35,7 @@ import { CONTEXT_ENGINE_ID, createAssociativeMemoryContextEngine } from "./conte
 import { EmbeddingCircuitBreaker } from "./embedding-circuit-breaker.ts";
 import { callLlm, type LlmCallerConfig } from "./llm-caller.ts";
 import type { MemoryDatabase } from "./db.ts";
-import { MemoryManager } from "./memory-manager.ts";
+import { MemoryManager, type EmbeddingProvider } from "./memory-manager.ts";
 import {
   cleanupWorkspaceFiles,
   runMigration,
@@ -310,11 +310,16 @@ async function resolveEmbeddingProvider(
   const errors: string[] = [];
   // Asymmetric input types are baked into the provider at construction. They
   // are forwarded to every registry adapter — adapters that don't support
-  // asymmetric input ignore the fields.
-  const inputTypes = {
-    queryInputType: asymmetricInputTypes?.queryInputType,
-    documentInputType: asymmetricInputTypes?.documentInputType,
-  };
+  // asymmetric input ignore the fields. Only include keys that are actually
+  // set so adapters using `"queryInputType" in options` checks don't see
+  // explicit undefineds that override their defaults.
+  const inputTypes: { queryInputType?: string; documentInputType?: string } = {};
+  if (asymmetricInputTypes?.queryInputType) {
+    inputTypes.queryInputType = asymmetricInputTypes.queryInputType;
+  }
+  if (asymmetricInputTypes?.documentInputType) {
+    inputTypes.documentInputType = asymmetricInputTypes.documentInputType;
+  }
 
   if (providerId === "auto") {
     const adapters = listMemoryEmbeddingProviders()
@@ -342,7 +347,7 @@ async function resolveEmbeddingProvider(
     // Always fall through to standalone — whether registry was empty or all
     // adapters failed. This is the key fix: memory-core may be installed but
     // unable to bootstrap auth in cron/migration contexts.
-    const provider = await autoSelectStandaloneProvider(openclawConfig, agentDir, logger);
+    const provider = await autoSelectStandaloneProvider(openclawConfig, agentDir, logger, inputTypes);
     if (provider) return provider;
     errors.push("standalone: no API key found for openai or gemini");
 
@@ -369,7 +374,7 @@ async function resolveEmbeddingProvider(
     }
   }
 
-  const standaloneProvider = await tryCreateStandaloneProvider(providerId, openclawConfig, agentDir, model, logger);
+  const standaloneProvider = await tryCreateStandaloneProvider(providerId, openclawConfig, agentDir, model, logger, inputTypes);
   if (standaloneProvider) return standaloneProvider;
 
   throw new Error(
@@ -545,7 +550,7 @@ function createWorkspace(
   // different sub-spaces (Voyage, Cohere, Mistral, Gemini) get the right
   // sub-space per call. Provider implementations decide what the sub-space
   // means; the plugin just calls the right method.
-  const embedder = {
+  const embedder: EmbeddingProvider = {
     async embedQuery(text: string): Promise<number[]> {
       const provider = await getProvider();
       return circuitBreaker.call(() => provider.embedQuery(text));
@@ -553,8 +558,20 @@ function createWorkspace(
     async embedDocument(text: string): Promise<number[]> {
       const provider = await getProvider();
       return circuitBreaker.call(async () => {
-        const [vec] = await provider.embedBatch([text]);
-        return vec;
+        // embedBatch is the document path (provider-specific asymmetric
+        // sub-space). Validate the shape: an adapter that returns []
+        // or a non-array vector would otherwise silently corrupt the
+        // store path — the consumer's `if (embedding)` check would skip
+        // setEmbedding without surfacing the bug.
+        const vectors = await provider.embedBatch([text]);
+        if (!Array.isArray(vectors) || vectors.length !== 1 || !Array.isArray(vectors[0])) {
+          throw new Error(
+            `Embedding provider "${provider.id}/${provider.model}" returned ${
+              Array.isArray(vectors) ? `${vectors.length} vectors` : typeof vectors
+            } for a single-document embedBatch`,
+          );
+        }
+        return vectors[0];
       });
     },
   };

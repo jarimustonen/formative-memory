@@ -9,6 +9,9 @@ epic: peculiarly-subdued-cherry
 labels:
 - v0.6
 - related:embedding-provider-contract
+commits:
+- hash: a854288
+  summary: adopt asymmetric query/document embedding paths
 ---
 
 # Embedding stack modernization (asymmetric input, local providers, resolution)

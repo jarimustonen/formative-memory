@@ -524,6 +524,21 @@ describe("provider resolution", () => {
     );
   });
 
+  // Adapter that returns an empty batch (broken proxy, adapter bug, etc.)
+  // must surface as a hard error — not silently degrade to BM25-only by
+  // letting `undefined` slip through the store path.
+  it("throws when embedBatch returns no vector for a single-document call", async () => {
+    mockEmbedBatch.mockResolvedValueOnce([]);
+    const api = fakeApi({ embedding: { provider: "openai" } });
+    plugin.register(api as any);
+    const tools = getTools(api);
+    const storeTool = tools.find((t: any) => t.name === "memory_store")!;
+
+    await expect(
+      storeTool.execute("call-bad", { content: "broken adapter", type: "fact" }),
+    ).rejects.toThrow(/0 vectors/);
+  });
+
   // The store path calls embedBatch (documents); the search path calls
   // embedQuery. The two methods exist precisely so providers can apply their
   // document-vs-query sub-spaces (Voyage input_type, Gemini taskType, etc.).

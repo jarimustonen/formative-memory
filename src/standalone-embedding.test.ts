@@ -236,6 +236,85 @@ describe("gemini provider fetch calls", () => {
     expect(body.content.parts[0].text).toBe("hello world");
   });
 
+  it("embedQuery sends RETRIEVAL_QUERY taskType by default (v2026.4.26 asymmetric input)", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ embedding: { values: [0.1] } })),
+    );
+    mockResolve.mockResolvedValue({ apiKey: "AIza-test", source: "profile", mode: "api-key" });
+    const provider = (await tryCreateStandaloneProvider("gemini", EMPTY_CFG))!;
+    await provider.embedQuery("query side");
+
+    const [, init] = (globalThis.fetch as any).mock.calls[0];
+    expect(JSON.parse(init.body).taskType).toBe("RETRIEVAL_QUERY");
+  });
+
+  it("embedBatch sends RETRIEVAL_DOCUMENT taskType on every request item", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ embeddings: [{ values: [0.1] }, { values: [0.2] }] })),
+    );
+    mockResolve.mockResolvedValue({ apiKey: "AIza-test", source: "profile", mode: "api-key" });
+    const provider = (await tryCreateStandaloneProvider("gemini", EMPTY_CFG))!;
+    await provider.embedBatch(["one", "two"]);
+
+    const [, init] = (globalThis.fetch as any).mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body.requests).toHaveLength(2);
+    for (const req of body.requests) {
+      expect(req.taskType).toBe("RETRIEVAL_DOCUMENT");
+    }
+  });
+
+  it("respects user-configured taskType overrides for query and document", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ embedding: { values: [0.1] } })),
+    );
+    mockResolve.mockResolvedValue({ apiKey: "AIza-test", source: "profile", mode: "api-key" });
+    const provider = (await tryCreateStandaloneProvider(
+      "gemini",
+      EMPTY_CFG,
+      undefined,
+      undefined,
+      undefined,
+      { queryInputType: "QUESTION_ANSWERING", documentInputType: "SEMANTIC_SIMILARITY" },
+    ))!;
+    await provider.embedQuery("q");
+    expect(JSON.parse((globalThis.fetch as any).mock.calls[0][1].body).taskType).toBe(
+      "QUESTION_ANSWERING",
+    );
+
+    // embedBatch with multiple items hits batchEmbedContents (single-item goes
+    // via embedContent — covered by the embedQuery branch above).
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ embeddings: [{ values: [0.1] }, { values: [0.2] }] })),
+    );
+    await provider.embedBatch(["d1", "d2"]);
+    const docBody = JSON.parse((globalThis.fetch as any).mock.calls[0][1].body);
+    for (const req of docBody.requests) {
+      expect(req.taskType).toBe("SEMANTIC_SIMILARITY");
+    }
+  });
+
+  it("falls back to RETRIEVAL_* defaults when configured taskType is unknown", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ embedding: { values: [0.1] } })),
+    );
+    mockResolve.mockResolvedValue({ apiKey: "AIza-test", source: "profile", mode: "api-key" });
+    const warn = vi.fn();
+    const provider = (await tryCreateStandaloneProvider(
+      "gemini",
+      EMPTY_CFG,
+      undefined,
+      undefined,
+      { warn },
+      { queryInputType: "query" }, // Voyage-style, not a Gemini taskType
+    ))!;
+    await provider.embedQuery("q");
+    expect(JSON.parse((globalThis.fetch as any).mock.calls[0][1].body).taskType).toBe(
+      "RETRIEVAL_QUERY",
+    );
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("ignoring unsupported queryInputType"));
+  });
+
   it("embedBatch calls Gemini batchEmbedContents API", async () => {
     const embeddings = [
       { values: Array.from({ length: 3 }, () => 0.1) },

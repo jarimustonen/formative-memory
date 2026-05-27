@@ -18,6 +18,42 @@ type EmbeddingProviderName = "openai" | "gemini";
 
 type Logger = { warn: (msg: string) => void };
 
+type AsymmetricInputTypes = {
+  queryInputType?: string;
+  documentInputType?: string;
+};
+
+const GEMINI_VALID_TASK_TYPES = new Set<string>([
+  "RETRIEVAL_QUERY",
+  "RETRIEVAL_DOCUMENT",
+  "SEMANTIC_SIMILARITY",
+  "CLASSIFICATION",
+  "CLUSTERING",
+  "QUESTION_ANSWERING",
+  "FACT_VERIFICATION",
+]);
+
+/**
+ * Coerce a user-supplied input-type string to a Gemini taskType. Unknown
+ * values fall back to the default so users can't accidentally break their
+ * embedding space by typing a Voyage-shaped value into Gemini config.
+ */
+function resolveGeminiTaskType(
+  configured: string | undefined,
+  fallback: GeminiTaskType,
+  logger: Logger | undefined,
+  role: "query" | "document",
+): GeminiTaskType {
+  if (!configured) return fallback;
+  if (GEMINI_VALID_TASK_TYPES.has(configured)) {
+    return configured as GeminiTaskType;
+  }
+  logger?.warn(
+    `Standalone Gemini: ignoring unsupported ${role}InputType "${configured}"; using ${fallback}`,
+  );
+  return fallback;
+}
+
 // -- API key resolution --
 
 /**
@@ -155,7 +191,14 @@ function geminiHeaders(apiKey: string): HeadersInit {
   };
 }
 
-type GeminiTaskType = "RETRIEVAL_QUERY" | "RETRIEVAL_DOCUMENT";
+type GeminiTaskType =
+  | "RETRIEVAL_QUERY"
+  | "RETRIEVAL_DOCUMENT"
+  | "SEMANTIC_SIMILARITY"
+  | "CLASSIFICATION"
+  | "CLUSTERING"
+  | "QUESTION_ANSWERING"
+  | "FACT_VERIFICATION";
 
 async function geminiEmbedSingle(
   text: string,
@@ -285,21 +328,39 @@ function stripGeminiPrefix(model: string): string {
   return model.startsWith("gemini:") ? model.slice("gemini:".length) : model;
 }
 
-function createGeminiProvider(apiKey: string, model?: string): MemoryEmbeddingProvider {
+function createGeminiProvider(
+  apiKey: string,
+  model?: string,
+  inputTypes?: AsymmetricInputTypes,
+  logger?: Logger,
+): MemoryEmbeddingProvider {
   const resolvedModel = stripGeminiPrefix(model || GEMINI_DEFAULT_MODEL);
+  // Gemini embedding sub-spaces: RETRIEVAL_QUERY for search-side embeds,
+  // RETRIEVAL_DOCUMENT for stored content. Tagging both sides lifts recall
+  // measurably on text-embedding-004+; omitting it falls back to a generic
+  // sub-space that mixes the two. User can override per side via
+  // queryInputType/documentInputType.
+  const queryTaskType = resolveGeminiTaskType(
+    inputTypes?.queryInputType,
+    "RETRIEVAL_QUERY",
+    logger,
+    "query",
+  );
+  const documentTaskType = resolveGeminiTaskType(
+    inputTypes?.documentInputType,
+    "RETRIEVAL_DOCUMENT",
+    logger,
+    "document",
+  );
   return {
     id: "gemini",
     model: resolvedModel,
-    // Gemini embedding sub-spaces: RETRIEVAL_QUERY for search-side embeds,
-    // RETRIEVAL_DOCUMENT for stored content. Tagging both sides lifts recall
-    // measurably on text-embedding-004+; omitting it falls back to a generic
-    // sub-space that mixes the two.
     async embedQuery(text: string): Promise<number[]> {
-      const [result] = await geminiEmbed([text], apiKey, resolvedModel, 30_000, "RETRIEVAL_QUERY");
+      const [result] = await geminiEmbed([text], apiKey, resolvedModel, 30_000, queryTaskType);
       return result;
     },
     async embedBatch(texts: string[]): Promise<number[][]> {
-      return geminiEmbed(texts, apiKey, resolvedModel, 60_000, "RETRIEVAL_DOCUMENT");
+      return geminiEmbed(texts, apiKey, resolvedModel, 60_000, documentTaskType);
     },
   };
 }
@@ -318,6 +379,7 @@ export async function tryCreateStandaloneProvider(
   agentDir?: string,
   model?: string,
   logger?: Logger,
+  inputTypes?: AsymmetricInputTypes,
 ): Promise<MemoryEmbeddingProvider | null> {
   if (providerId !== "openai" && providerId !== "gemini") return null;
 
@@ -328,9 +390,16 @@ export async function tryCreateStandaloneProvider(
   }
 
   if (providerId === "openai") {
+    // OpenAI embedding API has no asymmetric input concept; warn rather than
+    // silently accept misconfiguration.
+    if (inputTypes?.queryInputType || inputTypes?.documentInputType) {
+      logger?.warn(
+        "Standalone OpenAI: queryInputType/documentInputType set but OpenAI's embeddings API has no asymmetric-input support; ignoring",
+      );
+    }
     return createOpenAiProvider(apiKey, model);
   }
-  return createGeminiProvider(apiKey, model);
+  return createGeminiProvider(apiKey, model, inputTypes, logger);
 }
 
 /**
@@ -357,11 +426,20 @@ export async function autoSelectStandaloneProvider(
   cfg: OpenClawConfig,
   agentDir?: string,
   logger?: Logger,
+  inputTypes?: AsymmetricInputTypes,
 ): Promise<MemoryEmbeddingProvider | null> {
   for (const id of ["openai", "gemini"] as const) {
     const apiKey = await resolveEmbeddingApiKey(cfg, id, agentDir);
     if (!apiKey) continue;
-    return id === "openai" ? createOpenAiProvider(apiKey) : createGeminiProvider(apiKey);
+    if (id === "openai") {
+      if (inputTypes?.queryInputType || inputTypes?.documentInputType) {
+        logger?.warn(
+          "Standalone OpenAI: queryInputType/documentInputType set but OpenAI's embeddings API has no asymmetric-input support; ignoring",
+        );
+      }
+      return createOpenAiProvider(apiKey);
+    }
+    return createGeminiProvider(apiKey, undefined, inputTypes, logger);
   }
   logger?.warn(
     `Standalone embedding auto-select: no API key found for openai or gemini`,
