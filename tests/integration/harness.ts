@@ -7,6 +7,21 @@
  * boundary so the harness needs no network or API keys.
  *
  * See docs/integration-test-strategy.md for the strategy decision.
+ *
+ * Why we monkey-patch the captured api:
+ * - `capturePluginRegistration` does not record factory-style `registerTool`
+ *   registrations in its returned `tools[]` array. We wrap registerTool to
+ *   capture the factory so tests can drive it with a real context.
+ * - `createCapturedPluginRegistration` does not accept `pluginConfig`. We
+ *   mutate `realApi.pluginConfig` before delegating to the plugin's
+ *   register() so the plugin's TypeBox `memoryConfigSchema.parse(...)` call
+ *   sees a valid object.
+ * - We also wrap `registerHook`, `registerCommand`, `registerContextEngine`,
+ *   `registerMemoryPromptSection`, `registerService`, and `api.on` so tests
+ *   can assert against captured registrations. Each wrapper asserts the
+ *   underlying SDK method exists; a missing method fails loudly with a
+ *   clear "SDK contract drift" message instead of silently producing an
+ *   empty captured array.
  */
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,8 +36,10 @@ export type CapturedToolFactory = {
 };
 
 export type CapturedHook = { event: string; handler: (...args: any[]) => any };
+export type CapturedEvent = { event: string; handler: (...args: any[]) => any };
 export type CapturedCommand = { name: string; description?: string; handler: (...args: any[]) => any };
 export type CapturedContextEngine = { id: string; factory: () => any };
+export type CapturedService = { id: string; spec: Record<string, unknown> };
 
 export interface BootResult {
   tmpDir: string;
@@ -31,9 +48,12 @@ export interface BootResult {
   api: OpenClawPluginApi;
   toolFactories: CapturedToolFactory[];
   hooks: CapturedHook[];
+  /** Listeners registered via `api.on(event, handler)` — e.g. before_agent_reply. */
+  events: CapturedEvent[];
   commands: CapturedCommand[];
   contextEngines: CapturedContextEngine[];
   memoryPromptSections: Array<(args: { availableTools: Set<string> }) => string[]>;
+  services: CapturedService[];
   cleanup: () => void;
 
   /**
@@ -51,6 +71,21 @@ export interface BootOptions {
 }
 
 /**
+ * Hard precondition: the captured api must expose `methodName` as a function.
+ * If upstream renames or removes a method we intercept, fail loudly here
+ * rather than letting tests pass with empty captured arrays.
+ */
+function requireApiMethod(api: any, methodName: string): void {
+  if (typeof api[methodName] !== "function") {
+    throw new Error(
+      `OpenClaw SDK contract drift: api.${methodName} is not a function. ` +
+        `The harness in tests/integration/harness.ts intercepts this method; ` +
+        `upstream may have renamed or removed it. Update the harness to match.`,
+    );
+  }
+}
+
+/**
  * Boot the plugin through the real OpenClaw plugin API builder. Returns
  * captured registrations and a cleanup() to remove the tmpDir.
  */
@@ -63,17 +98,21 @@ export function bootPlugin(opts: BootOptions = {}): BootResult {
 
   const toolFactories: CapturedToolFactory[] = [];
   const hooks: CapturedHook[] = [];
+  const events: CapturedEvent[] = [];
   const commands: CapturedCommand[] = [];
   const contextEngines: CapturedContextEngine[] = [];
   const memoryPromptSections: BootResult["memoryPromptSections"] = [];
+  const services: CapturedService[] = [];
 
   let api!: OpenClawPluginApi;
 
   capturePluginRegistration({
     register(realApi) {
       api = realApi;
-      // The real api-builder leaves pluginConfig undefined; inject ours
-      // before delegating to the plugin's register().
+
+      // Inject pluginConfig: createCapturedPluginRegistration does not thread
+      // it through, and the plugin's register() calls memoryConfigSchema.parse
+      // on it synchronously.
       (realApi as any).pluginConfig = {
         dbPath: join(tmpDir, "memory"),
         ...opts.pluginConfig,
@@ -82,50 +121,63 @@ export function bootPlugin(opts: BootOptions = {}): BootResult {
         Object.assign(realApi.config as any, opts.config);
       }
 
-      // Intercept factory-style registerTool so we can call it later with
-      // a context. capturePluginRegistration only records inline tools.
-      const origRegisterTool = realApi.registerTool.bind(realApi);
+      // Hard preconditions: if any intercepted method is gone, fail loudly
+      // before plugin.register() runs.
+      for (const name of [
+        "registerTool",
+        "registerHook",
+        "registerCommand",
+        "registerContextEngine",
+        "registerMemoryPromptSection",
+        "registerService",
+        "on",
+      ]) {
+        requireApiMethod(realApi, name);
+      }
+
+      const origRegisterTool = (realApi as any).registerTool.bind(realApi);
       (realApi as any).registerTool = (toolOrFactory: any, options?: any) => {
         if (typeof toolOrFactory === "function") {
-          toolFactories.push({
-            factory: toolOrFactory,
-            names: options?.names ?? [],
-          });
+          toolFactories.push({ factory: toolOrFactory, names: options?.names ?? [] });
         }
         return origRegisterTool(toolOrFactory, options);
       };
 
-      const origHook = realApi.registerHook?.bind(realApi);
-      if (origHook) {
-        (realApi as any).registerHook = (event: string, handler: any) => {
-          hooks.push({ event, handler });
-          return origHook(event, handler);
-        };
-      }
+      const origHook = (realApi as any).registerHook.bind(realApi);
+      (realApi as any).registerHook = (...args: unknown[]) => {
+        hooks.push({ event: args[0] as string, handler: args[1] as any });
+        return origHook(...args);
+      };
 
-      const origCmd = (realApi as any).registerCommand?.bind(realApi);
-      if (origCmd) {
-        (realApi as any).registerCommand = (cmd: any) => {
-          commands.push({ name: cmd.name, description: cmd.description, handler: cmd.handler });
-          return origCmd(cmd);
-        };
-      }
+      const origOn = (realApi as any).on.bind(realApi);
+      (realApi as any).on = (...args: unknown[]) => {
+        events.push({ event: args[0] as string, handler: args[1] as any });
+        return origOn(...args);
+      };
 
-      const origCtx = (realApi as any).registerContextEngine?.bind(realApi);
-      if (origCtx) {
-        (realApi as any).registerContextEngine = (id: string, factory: any) => {
-          contextEngines.push({ id, factory });
-          return origCtx(id, factory);
-        };
-      }
+      const origCmd = (realApi as any).registerCommand.bind(realApi);
+      (realApi as any).registerCommand = (cmd: any) => {
+        commands.push({ name: cmd.name, description: cmd.description, handler: cmd.handler });
+        return origCmd(cmd);
+      };
 
-      const origPrompt = (realApi as any).registerMemoryPromptSection?.bind(realApi);
-      if (origPrompt) {
-        (realApi as any).registerMemoryPromptSection = (builder: any) => {
-          memoryPromptSections.push(builder);
-          return origPrompt(builder);
-        };
-      }
+      const origCtx = (realApi as any).registerContextEngine.bind(realApi);
+      (realApi as any).registerContextEngine = (...args: unknown[]) => {
+        contextEngines.push({ id: args[0] as string, factory: args[1] as any });
+        return origCtx(...args);
+      };
+
+      const origPrompt = (realApi as any).registerMemoryPromptSection.bind(realApi);
+      (realApi as any).registerMemoryPromptSection = (builder: any) => {
+        memoryPromptSections.push(builder);
+        return origPrompt(builder);
+      };
+
+      const origService = (realApi as any).registerService.bind(realApi);
+      (realApi as any).registerService = (spec: any) => {
+        services.push({ id: spec?.id ?? "<anonymous>", spec });
+        return origService(spec);
+      };
 
       plugin.register(realApi as any);
     },
@@ -151,9 +203,11 @@ export function bootPlugin(opts: BootOptions = {}): BootResult {
     api,
     toolFactories,
     hooks,
+    events,
     commands,
     contextEngines,
     memoryPromptSections,
+    services,
     cleanup,
     tools,
     tool(name) {

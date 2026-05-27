@@ -3,28 +3,31 @@
  * and exposes the registrations the host expects.
  *
  * This is the SDK-contract canary. If upstream OpenClaw renames an api method
- * or changes a registration arity, this test fails before anything else does.
+ * we intercept, harness.ts's hard preconditions fail loudly before tests run.
+ * If a registration point disappears from the plugin, the assertions below
+ * catch it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bootPlugin } from "./harness.ts";
+import { constantEmbedding } from "./fixtures.ts";
 
-// Deterministic embedding for any code path that touches the registry.
 vi.mock("openclaw/plugin-sdk/memory-core-host-engine-embeddings", () => {
   const adapter = {
     id: "openai",
     defaultModel: "text-embedding-3-small",
+    autoSelectPriority: 20,
     create: vi.fn(async () => ({
       provider: {
         id: "openai",
         model: "text-embedding-3-small",
-        embedQuery: vi.fn(async () => Array.from({ length: 1536 }, () => 0.1)),
-        embedBatch: vi.fn(async (texts: string[]) => texts.map(() => Array.from({ length: 1536 }, () => 0.1))),
+        embedQuery: vi.fn(async () => constantEmbedding()),
+        embedBatch: vi.fn(async (texts: string[]) => texts.map(() => constantEmbedding())),
       },
     })),
   };
   return {
     getMemoryEmbeddingProvider: vi.fn(() => adapter),
-    listMemoryEmbeddingProviders: vi.fn(() => [{ ...adapter, autoSelectPriority: 20 }]),
+    listMemoryEmbeddingProviders: vi.fn(() => [adapter]),
   };
 });
 
@@ -37,8 +40,6 @@ describe("smoke: plugin registers against pinned OpenClaw SDK", () => {
   it("boots through capturePluginRegistration without throwing", () => {
     const boot = bootPlugin();
     boots.push(boot);
-    // The captured api uses its own id; we assert that register() ran end-to-end
-    // by checking that at least one registration landed.
     expect(boot.toolFactories.length).toBeGreaterThan(0);
     expect(typeof boot.api.registerTool).toBe("function");
   });
@@ -56,14 +57,25 @@ describe("smoke: plugin registers against pinned OpenClaw SDK", () => {
     ]);
   });
 
-  it("registers the gateway:startup and before_agent_reply lifecycle hooks", () => {
+  it("registers the gateway:startup hook", () => {
     const boot = bootPlugin();
     boots.push(boot);
-    const startup = boot.hooks.find((h) => h.event === "gateway:startup");
-    expect(startup, "gateway:startup hook missing").toBeDefined();
-    // before_agent_reply is registered via api.on, not registerHook — assert
-    // its presence through the captured api directly.
-    expect(typeof (boot.api as any).on).toBe("function");
+    expect(boot.hooks.find((h) => h.event === "gateway:startup")).toBeDefined();
+  });
+
+  it("registers a before_agent_reply listener via api.on", () => {
+    const boot = bootPlugin();
+    boots.push(boot);
+    const listener = boot.events.find((e) => e.event === "before_agent_reply");
+    expect(listener, "before_agent_reply listener missing").toBeDefined();
+    expect(typeof listener!.handler).toBe("function");
+  });
+
+  it("registers the startup service", () => {
+    const boot = bootPlugin();
+    boots.push(boot);
+    const startup = boot.services.find((s) => s.id === "formative-memory-startup");
+    expect(startup, "formative-memory-startup service missing").toBeDefined();
   });
 
   it("registers all three runtime slash commands", () => {

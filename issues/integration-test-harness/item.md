@@ -7,6 +7,9 @@ status: in-progress
 priority: high
 epic: peculiarly-subdued-cherry
 labels: [v0.6]
+commits:
+- hash: 5274fe1
+  summary: integration test harness w/ smoke + happy-path + provider-matrix
 ---
 
 # Integration test harness against OpenClaw host

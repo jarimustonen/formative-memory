@@ -21,9 +21,14 @@ because they mock the host. This harness does.
 Option **C** for all three layers:
 
 1. **Smoke** — call `capturePluginRegistration` with our plugin. Assert the
-   captured shape (tool names, command names, hook events, context-engine id).
-   This is the **SDK-contract canary**: if upstream renames `registerCommand`
-   or changes the tool factory signature, this fails immediately.
+   captured registration shape (tool names, command names, hook events,
+   `before_agent_reply` listener, `formative-memory-startup` service,
+   context-engine id, prompt-section builder). The harness in
+   `tests/integration/harness.ts` asserts at boot that each intercepted SDK
+   method is still a function; if upstream renames or removes one, the boot
+   throws with a clear "SDK contract drift" message before any test runs.
+   The suite catches **registration-flow drift against the pinned SDK**, not
+   arbitrary upstream behavioral drift inside `buildPluginApi` itself.
 2. **Happy path** — same boot, then drive the captured tool factory through a
    realistic context (`workspaceDir`/`agentDir` in a tmpdir), run
    `memory_store` → `memory_search` → invoke the `memory-sleep` command's
@@ -53,9 +58,30 @@ pnpm test                      # unit tests only (src/**/*.test.ts)
 pnpm test:all                  # both
 ```
 
-CI: hooked into the existing `pnpm check && pnpm test:all` flow. No new CI
-infrastructure needed — the harness runs in the same vitest container as the
-unit suite.
+CI: no GitHub Actions workflow exists in this repo yet; `pnpm test:all` is
+the documented manual command for v0.6. When CI is added (tracked separately
+under `production-rollout-v06`), it should invoke `pnpm check && pnpm test:all`.
+
+## Bumping the pinned OpenClaw version
+
+Pinning to an exact version means upstream drift never reaches the harness via
+`pnpm install`. When the pin moves, work the checklist:
+
+1. Update `openclaw` in `package.json` and run `pnpm install`.
+2. Run `pnpm test:integration`. A failure in `bootPlugin()` with the message
+   "OpenClaw SDK contract drift: api.X is not a function" means an intercepted
+   method was renamed/removed — update `requireApiMethod` calls and wrappers
+   in `tests/integration/harness.ts`.
+3. Check the captured-registration helpers (`capturePluginRegistration`,
+   `createCapturedPluginRegistration`) at
+   `node_modules/openclaw/dist/plugin-sdk/src/plugins/captured-registration.d.ts`
+   — their type shape is what we depend on; a change there cascades.
+4. If `MemoryEmbeddingProviderAdapter` changed shape, update
+   `tests/integration/fixtures.ts` (one place; all suites pick it up).
+5. If a new lifecycle registration point is added that the plugin uses
+   (`registerXyz`), extend `BootResult` and the harness's interception list.
+6. Commit the pin bump and the harness updates together so the connection is
+   visible in git history.
 
 ## Extension points
 
