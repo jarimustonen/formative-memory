@@ -43,9 +43,9 @@ Option **C** for all three layers:
 
 ## Constraints honored
 
-- **Pinned host version**: `openclaw` dependency moves from `^2026.4.15` to an
-  exact pin so harness behavior is reproducible. Bumping the pin is an
-  explicit decision, not a `pnpm install` side effect.
+- **Pinned host version**: `openclaw` is pinned to an exact version
+  (currently `2026.5.12`) so harness behavior is reproducible. Bumping the
+  pin is an explicit decision, not a `pnpm install` side effect.
 - **No live API keys**: all embedding/LLM access mocked via `vi.mock`.
 - **Local-dev scope**: no Sylvia/Metka access required. Production verification
   is handled separately in `production-rollout-v06`.

@@ -30,16 +30,15 @@ vi.mock("openclaw/plugin-sdk/memory-core-host-engine-embeddings", () => ({
 
 // Standalone-fallback provider returns a different constant vector so the
 // suite can distinguish which path executed.
-const standaloneEmbedQuery = vi.fn(async (_text: string) =>
-  Array.from({ length: 1536 }, (_, i) => (i === 1 ? 1 : 0)),
-);
+const standaloneVec = (): number[] =>
+  Array.from({ length: 1536 }, (_, i) => (i === 1 ? 1 : 0));
+const standaloneEmbedQuery = vi.fn(async (_text: string) => standaloneVec());
+const standaloneEmbedBatch = vi.fn(async (texts: string[]) => texts.map(() => standaloneVec()));
 const standaloneProvider = {
   id: "openai",
   model: "text-embedding-3-small",
   embedQuery: standaloneEmbedQuery,
-  embedBatch: vi.fn(async (texts: string[]) =>
-    texts.map(() => Array.from({ length: 1536 }, (_, i) => (i === 1 ? 1 : 0))),
-  ),
+  embedBatch: standaloneEmbedBatch,
 };
 vi.mock("../../src/standalone-embedding.ts", async () => {
   const actual = await vi.importActual<typeof import("../../src/standalone-embedding.ts")>(
@@ -56,9 +55,18 @@ const boots: Array<{ cleanup: () => void }> = [];
 afterEach(() => {
   while (boots.length) boots.pop()!.cleanup();
   standaloneEmbedQuery.mockClear();
+  standaloneEmbedBatch.mockClear();
   registryAdapter.create.mockClear();
   registryAdapter.embedQuery.mockClear();
+  registryAdapter.embedBatch.mockClear();
 });
+
+// The plugin may route through either embedQuery or embedBatch depending
+// on the host's batching strategy and openclaw version. Tests assert that
+// at least one was exercised — not that a specific one was.
+function embedCallCount(p: { embedQuery: { mock: { calls: unknown[] } }; embedBatch: { mock: { calls: unknown[] } } }): number {
+  return p.embedQuery.mock.calls.length + p.embedBatch.mock.calls.length;
+}
 
 describe("provider matrix", () => {
   describe("registry path (host-provided adapter)", () => {
@@ -71,7 +79,7 @@ describe("provider matrix", () => {
       await store.execute("c1", { content: "test memory", type: "fact" });
 
       expect(registryAdapter.create).toHaveBeenCalledTimes(1);
-      expect(registryAdapter.embedQuery).toHaveBeenCalled();
+      expect(embedCallCount(registryAdapter)).toBeGreaterThan(0);
     });
 
     it("supports the full store→search cycle through the registry adapter", async () => {
@@ -99,7 +107,7 @@ describe("provider matrix", () => {
       const store = boot.tool("memory_store");
       await store.execute("c1", { content: "fallback memory", type: "fact" });
 
-      expect(standaloneEmbedQuery).toHaveBeenCalled();
+      expect(embedCallCount(standaloneProvider)).toBeGreaterThan(0);
     });
 
     it("supports the full store→search cycle through the standalone provider", async () => {
