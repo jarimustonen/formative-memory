@@ -36,3 +36,7 @@ after `pnpm build` — no match means the import is dev-only.
 - `docs/glossary.md` — terminology reference
 - `docs/openclaw-memory-coexistence.md` — comparison and coexistence with OpenClaw built-in memory
 - `docs/v0.6/compat-audit.md` — v0.6 milestone gate: static-analysis compat audit for OpenClaw v2026.5.26 (live boot still pending)
+
+## Conventions
+
+- **Workspace `"."` placeholder** — `getWorkspace(".")` in `src/index.ts` means "no preference" and aliases to whatever directory was already bound by an earlier caller. Commands and ctx-less factory invocations rely on this. If you add a new caller that needs a specific workspace path, pass it through — don't hardcode a different default string, or the fail-fast mismatch check in `getWorkspace` will reject legitimate caller combinations.
