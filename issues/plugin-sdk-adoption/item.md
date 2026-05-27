@@ -3,10 +3,15 @@ created: 2026-05-27
 updated: 2026-05-27
 type: improvement
 assignee: jari
-status: open
+status: in-progress
 priority: normal
 epic: peculiarly-subdued-cherry
 labels: [v0.6]
+commits:
+- hash: 1bcac63
+  summary: adopt plugin-sdk hook types; bump peer dep to 2026.5.12
+- hash: 3a2da7a
+  summary: revert runtime host floor bump (types are erased)
 ---
 
 # Adopt plugin-sdk native APIs (LLM completion, hook types, manifest descriptors)
