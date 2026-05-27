@@ -50,7 +50,7 @@
     "@rolldown/binding-darwin-arm64": "1.0.0-rc.12",
     "@types/node": "^22.10.0",
     "@vitest/coverage-v8": "^4.0.18",
-    "openclaw": "^2026.4.15",
+    "openclaw": "^2026.5.12",
     "oxfmt": "0.35.0",
     "oxlint": "^1.50.0",
     "tsdown": "^0.20.3",
@@ -59,7 +59,7 @@
     "vitest": "^4.0.18"
   },
   "peerDependencies": {
-    "openclaw": ">=2026.4.15"
+    "openclaw": ">=2026.5.12"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -79,10 +79,10 @@
       "./dist/index.js"
     ],
     "compat": {
-      "pluginApi": ">=2026.4.15"
+      "pluginApi": ">=2026.5.12"
     },
     "build": {
-      "openclawVersion": "2026.4.15"
+      "openclawVersion": "2026.5.12"
     }
   }
 }

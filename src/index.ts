@@ -14,6 +14,11 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { Type } from "@sinclair/typebox";
 import type { AnyAgentTool, OpenClawPluginApi } from "openclaw/plugin-sdk";
+import type {
+  PluginHookAgentContext,
+  PluginHookBeforeAgentReplyEvent,
+  PluginHookBeforeAgentReplyResult,
+} from "openclaw/plugin-sdk/types";
 import {
   getMemoryEmbeddingProvider,
   listMemoryEmbeddingProviders,
@@ -1248,7 +1253,10 @@ const associativeMemoryPlugin = {
     // Handle cron-triggered consolidation and temporal transitions via before_agent_reply hook.
     // When cron fires, OpenClaw sends a systemEvent with our trigger text.
     // We intercept it, run the appropriate operation, and return handled=true to skip the LLM.
-    api.on("before_agent_reply", async (event: any, ctx: any) => {
+    api.on("before_agent_reply", async (
+      event: PluginHookBeforeAgentReplyEvent,
+      ctx: PluginHookAgentContext,
+    ): Promise<PluginHookBeforeAgentReplyResult | void> => {
       const body = event?.cleanedBody;
       if (!body) return;
 
