@@ -5,58 +5,76 @@ type: epic
 owner: jari
 status: open
 priority: high
+labels: [v0.6]
 ---
 
-# OpenClaw v2026.4.15–v2026.5.22 upstream adaptation
+# OpenClaw upstream adaptation → v2026.5.26 (v0.6 milestone)
 
 ## Description
 
-Track adaptation work for upstream OpenClaw releases v2026.4.15 → v2026.5.22 (~22 stable releases analyzed). Three high-impact areas require deliberate plugin changes.
+Parent epic for the v0.6 release of formative-memory, targeting OpenClaw stable **v2026.5.26**. Covers upstream changes from v2026.4.15 through v2026.5.26 (~26 stable releases analyzed).
 
-## High-impact items
+Work is split across nine child issues with explicit dependencies (see graph below). This epic does not have its own checkboxes — track progress in the children.
 
-### 1. Embedding provider contract (v2026.5.22, openclaw#84947)
+## Milestone: v0.6
 
-Upstream introduced an explicit contract for embedding provider plugins. The plugin's `MemoryEmbeddingProvider` consumption (via `getMemoryEmbeddingProvider` / `listMemoryEmbeddingProviders`) may need adaptation.
+All child issues carry the `v0.6` label. Dependency edges are encoded via `blocked-by:<slug>` and `blocks:<slug>` labels for CLI-queryability (`issuectl ls -l blocked-by:openclaw-compat-audit`).
 
-- [ ] Audit current embedding-provider integration against the new contract
-- [ ] Adapt `MemoryEmbeddingProvider` consumption if signature changed
-- [ ] Verify compatibility across all bundled providers (OpenAI, Ollama, LM Studio, Copilot)
+## Child issues
 
-### 2. Compaction safety timeouts (v2026.5.19, openclaw#84153 / openclaw#84083)
+### Gate
 
-`before_compaction` / `after_compaction` hooks now have a default timeout. Plugin-owned context-engine compaction is also time-bounded. Long-running consolidation passes may be cut off mid-flight.
+- **`@openclaw-compat-audit`** (task, high) — does the plugin even load on v2026.5.26 in Sylvia + Metka environments? Outcomes here decide priorities for the rest.
 
-- [ ] Measure current `delegateCompactionToRuntime` synchronous-phase duration
-- [ ] Verify `before_compaction` / `after_compaction` hook handlers complete well under default timeout
-- [ ] Either split compaction into smaller chunks or configure an explicit longer timeout
-- [ ] Add tests covering hook timeout behavior
+### Critical path (blocked by the gate)
 
-### 3. Host capability requirements on registerContextEngine (v2026.5.22, openclaw#84994)
+- **`@embedding-provider-contract`** (feature, high) — adapt to the new embedding-provider contract (v2026.5.22 openclaw#84947) + local-embedding worker safety fix (v2026.5.23+ openclaw#85348).
+- **`@compaction-safety`** (feature, high) — measure + chunk + AbortSignal + transaction-rollback for compaction (v2026.5.19 openclaw#84153 / openclaw#84083). The biggest single piece of work; highest silent-failure risk.
+- **`@codex-harness-compat`** (task, normal) — canonical session key + thread-level projection (v2026.5.18 / v2026.5.22). Only critical if Sylvia/Metka uses the Codex path; the audit confirms.
 
-Context engines can now declare required host capabilities. Helps graceful degradation when an environment lacks (e.g.) an embedding provider.
+### Parallel (no dependencies)
 
-- [ ] Declare required host capabilities in the plugin's `registerContextEngine()` call (likely: needs-embedding-provider, needs-llm-completion)
-- [ ] Verify behavior when capabilities are missing — should degrade gracefully instead of failing at runtime
+- **`@context-engine-modernization`** (improvement, normal) — host capabilities, runtime context, checkpoint reuse, compaction event renames.
+- **`@plugin-sdk-adoption`** (improvement, normal) — native LLM completion API, hook types, manifest descriptors, plugin command LLM auth fix.
+- **`@embedding-stack-modernization`** (improvement, normal) — asymmetric input, LM Studio + Ollama testing, provider resolution.
+- **`@integration-test-harness`** (chore, high) — first automated tests against OpenClaw host; foundation for safe merges of the critical-path items.
 
-## Lower-impact follow-ups
+### Wrap-up
 
-### Plugin SDK adoption (v2026.5.12)
+- **`@production-rollout-v06`** (chore, high) — Sylvia + Metka deployment with staging verification and rollback procedure. Blocked by `openclaw-compat-audit`, `embedding-provider-contract`, `compaction-safety`.
 
-- [ ] Evaluate replacing the plugin's `src/llm-caller.ts` with the SDK's native LLM completion API (openclaw#64294). Could reduce maintenance burden.
-- [ ] Adopt plugin-hook types now that they are exported as public API.
+### Housekeeping (independent)
 
-### Other watch items surfaced by analyses
+- **`@release-tracker-refresh`** (chore, normal) — bring the homebase OpenClaw release tracker up to v2026.5.26 and reset the beta/alpha frontier.
 
-- [ ] Asymmetric embedding input type adoption (v2026.4.26)
-- [ ] `ContextEngine`-factory runtime context parameter (v2026.4.29)
-- [ ] Mid-turn compaction precheck on maintain/compact paths (v2026.4.29)
-- [ ] `compaction_start` / `compaction_end` event renames (v2026.4.20)
-- [ ] `resolveApiKeyForProvider` fallback verification (v2026.4.22)
-- [ ] Codex-harness compatibility: thread-level projection, canonical session key (v2026.5.18 / v2026.5.22)
-- [ ] Session entry workflow helpers in session-lifecycle code (v2026.5.22)
-- [ ] Context engine checkpoint reuse (v2026.5.12)
+## Dependency graph
+
+```
+                        @openclaw-compat-audit (GATE)
+                              │
+            ┌─────────────────┼─────────────────┐
+            ▼                 ▼                 ▼
+@embedding-provider-     @compaction-      @codex-harness-
+   contract                safety              compat
+            │                 │
+            └────────┬────────┘
+                     ▼
+            @production-rollout-v06
+                     ▲
+                     │ (recommended foundation)
+            @integration-test-harness
+
+Parallel, no deps:
+  @context-engine-modernization
+  @plugin-sdk-adoption
+  @embedding-stack-modernization
+  @release-tracker-refresh
+```
+
+## History
+
+This epic supersedes the earlier scope (v2026.4.15–v2026.5.22) by extending the target to v2026.5.26 and decomposing the work into child issues. The original three high-impact items map directly to `@embedding-provider-contract`, `@compaction-safety`, and the host-capability portion of `@context-engine-modernization`. The original "Lower-impact follow-ups" list is split across `@context-engine-modernization`, `@plugin-sdk-adoption`, `@embedding-stack-modernization`, and `@codex-harness-compat`.
 
 ## Reference
 
-Detailed per-release impact notes (private): `homebase:dev-support/formative-memory/openclaw/openclaw-releases/v2026.4.20.md` ... `v2026.5.22.md`.
+- Detailed per-release impact notes (private): `homebase:dev-support/formative-memory/openclaw/openclaw-releases/v2026.4.20.md` ... `v2026.5.22.md`. Refresh through v2026.5.26 tracked by `@release-tracker-refresh`.
