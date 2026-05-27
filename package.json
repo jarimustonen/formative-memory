@@ -59,7 +59,7 @@
     "vitest": "^4.0.18"
   },
   "peerDependencies": {
-    "openclaw": ">=2026.5.12"
+    "openclaw": ">=2026.4.15"
   },
   "engines": {
     "node": ">=22.12.0"
@@ -79,7 +79,7 @@
       "./dist/index.js"
     ],
     "compat": {
-      "pluginApi": ">=2026.5.12"
+      "pluginApi": ">=2026.4.15"
     },
     "build": {
       "openclawVersion": "2026.5.12"

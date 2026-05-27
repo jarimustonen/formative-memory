@@ -8,14 +8,10 @@
  *
  * Not exposed to the agent — these are background operations.
  *
- * SDK adoption note (v0.6, plugin-sdk-adoption):
- * The SDK exposes `simple-completion-runtime` (v2026.5.12), but it is
- * agent-scoped and requires model-selection / harness-policy plumbing that
- * the plugin's lazy-init paths (cron, heartbeat, context-engine factory)
- * do not have. The direct caller stays for now; auth resolution already
- * routes through `openclaw/plugin-sdk/provider-auth-runtime`. Revisit when
- * the SDK exposes a config-only completion entry point, or when the plugin's
- * lazy-init paths gain full agent context.
+ * TODO(plugin-sdk): Migrate to `openclaw/plugin-sdk/simple-completion-runtime`
+ * once it exposes a config-only entry point usable from agent-less paths
+ * (cron, heartbeat, context-engine factory). Auth resolution already routes
+ * through `openclaw/plugin-sdk/provider-auth-runtime`.
  */
 
 import { fetchWithTimeout } from "./http.ts";
