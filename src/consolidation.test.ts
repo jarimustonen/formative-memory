@@ -204,4 +204,103 @@ describe("runConsolidation", () => {
     expect(consolidated.strength).toBeCloseTo(0.977, 3);
     expect(working.strength).toBeLessThan(consolidated.strength);
   });
+
+  it("records per-phase timings", async () => {
+    const result = await runConsolidation({ db });
+    expect(result.timings.preMergeSyncMs).toBeGreaterThanOrEqual(0);
+    expect(result.timings.mergeMs).toBeGreaterThanOrEqual(0);
+    expect(result.timings.finalizeMs).toBeGreaterThanOrEqual(0);
+  });
+});
+
+// -- AbortSignal + idempotency (compaction-safety) --
+//
+// These guard production DB integrity for the nightly consolidation cron: a
+// run that is cut short (host hook/compaction timeout) must leave the DB in a
+// consistent state and must never double-decay on the next run.
+
+describe("runConsolidation — abort / idempotency", () => {
+  /** A stub merge producer: concatenates content (no LLM). */
+  const stubProducer = async (
+    a: { id: string; content: string; type: string },
+    b: { id: string; content: string; type: string },
+  ) => ({ content: `${a.content} ${b.content}`, type: a.type });
+
+  it("no-ops when the signal is already aborted, leaving the clock untouched", async () => {
+    db.setState("last_consolidation_at", "2026-01-01T00:00:00Z");
+    insertMemory("m1", "alpha beta gamma", { strength: 0.9 });
+
+    const result = await runConsolidation({
+      db,
+      mergeContentProducer: stubProducer,
+      signal: AbortSignal.abort(),
+    });
+
+    expect(result.aborted).toBe(true);
+    expect(result.summary.decayed).toBe(0);
+    // Clock not advanced — the next run will redo everything cleanly.
+    expect(db.getState("last_consolidation_at")).toBe("2026-01-01T00:00:00Z");
+    // No work touched the memory.
+    expect(db.getMemory("m1")!.strength).toBeCloseTo(0.9, 5);
+  });
+
+  it("advances the clock and commits pre-merge work even when merge aborts mid-flight", async () => {
+    // First-run semantics (no prior clock): every strong memory is a merge
+    // source, so both near-duplicate pairs are candidates.
+    expect(db.getState("last_consolidation_at")).toBeNull();
+    // Two independent near-duplicate pairs → two merge candidates.
+    insertMemory("p1a", "alpha beta gamma delta epsilon", { strength: 0.9 });
+    insertMemory("p1b", "alpha beta gamma delta epsilon zeta", { strength: 0.9 });
+    insertMemory("p2a", "kappa lambda omicron sigma upsilon", { strength: 0.9 });
+    insertMemory("p2b", "kappa lambda omicron sigma upsilon tau", { strength: 0.9 });
+
+    // Abort the run from inside the first merge: the loop checks the signal at
+    // the next pair boundary and stops, so exactly one merge lands.
+    const controller = new AbortController();
+    let calls = 0;
+    const abortingProducer = async (
+      a: { id: string; content: string; type: string },
+      b: { id: string; content: string; type: string },
+    ) => {
+      calls++;
+      controller.abort();
+      return stubProducer(a, b);
+    };
+
+    const result = await runConsolidation({
+      db,
+      mergeContentProducer: abortingProducer,
+      signal: controller.signal,
+    });
+
+    expect(result.aborted).toBe(true);
+    expect(calls).toBe(1);
+    expect(result.summary.merged).toBe(1);
+    // Pre-merge transaction committed: decay ran and the clock advanced past
+    // the stale value. This is the idempotency guarantee — a crash here cannot
+    // cause the next run to re-apply catch-up decay for the same window.
+    expect(result.summary.decayed).toBeGreaterThan(0);
+    const advanced = db.getState("last_consolidation_at");
+    expect(advanced).not.toBeNull();
+    expect(new Date(advanced!).getTime()).not.toBeNaN();
+  });
+
+  it("is idempotent: a rerun after an aborted run does not double-decay", async () => {
+    insertMemory("solo", "standalone memory content", { strength: 1.0 });
+
+    // Aborted-before-start run does nothing.
+    const r1 = await runConsolidation({ db, signal: AbortSignal.abort() });
+    expect(r1.aborted).toBe(true);
+    expect(db.getMemory("solo")!.strength).toBeCloseTo(1.0, 5);
+
+    // A real (un-aborted) run decays once.
+    await runConsolidation({ db });
+    expect(db.getMemory("solo")!.strength).toBeCloseTo(0.906, 3);
+
+    // Immediately rerunning must not apply catch-up decay (clock is current),
+    // only the single normal decay step.
+    const r3 = await runConsolidation({ db });
+    expect(r3.summary.catchUpDecayed).toBe(0);
+    expect(db.getMemory("solo")!.strength).toBeCloseTo(0.906 * 0.906, 3);
+  });
 });

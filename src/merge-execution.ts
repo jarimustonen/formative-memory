@@ -198,10 +198,21 @@ export async function executeMerge(
   });
 }
 
+export type ExecuteMergesOutcome = {
+  results: MergeResult[];
+  /** True when `signal` fired and the loop stopped before processing all pairs. */
+  aborted: boolean;
+};
+
 /**
  * Execute multiple merges from a list of candidate pairs.
  * Pairs are processed in order (highest score first).
  * Skips pairs where either memory was already consumed.
+ *
+ * Abortable: when `signal` fires the loop stops at the next pair boundary and
+ * returns the merges completed so far with `aborted: true`. Each completed
+ * merge is durable (its own transaction), so a partial run leaves no
+ * half-written merge — the remaining pairs are simply deferred to a later run.
  */
 export async function executeMerges(
   db: MemoryDatabase,
@@ -209,11 +220,16 @@ export async function executeMerges(
   contentProducer: MergeContentProducer,
   embedder?: EmbedderFn,
   log: Logger = nullLogger,
-): Promise<MergeResult[]> {
+  signal?: AbortSignal,
+): Promise<ExecuteMergesOutcome> {
   const consumed = new Set<string>();
   const results: MergeResult[] = [];
 
   for (const pair of pairs) {
+    if (signal?.aborted) {
+      log.warn(`merge: aborted after ${results.length} merge(s); ${pairs.length} pair(s) total`);
+      return { results, aborted: true };
+    }
     if (consumed.has(pair.a) || consumed.has(pair.b)) continue;
     if (!db.getMemory(pair.a) || !db.getMemory(pair.b)) continue;
 
@@ -229,7 +245,7 @@ export async function executeMerges(
     log.info(`merge: ${results.length} merges completed`);
   }
 
-  return results;
+  return { results, aborted: false };
 }
 
 // -- Helpers --

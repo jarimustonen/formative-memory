@@ -36,6 +36,7 @@ import { memoryConfigSchema } from "./config.ts";
 import { applyTemporalTransitions } from "./consolidation-steps.ts";
 import { includesSystemEventToken, reconcileCronJob } from "./cron-utils.ts";
 import { runConsolidation } from "./consolidation.ts";
+import { resolveConsolidationTimeoutMs } from "./abort.ts";
 import { formatConsolidationNotification, formatConsolidationErrorNotification, formatDetailedReport, formatTemporalNotification, formatTemporalErrorNotification } from "./consolidation-notification.ts";
 import { CONTEXT_ENGINE_ID, createAssociativeMemoryContextEngine } from "./context-engine.ts";
 import { EmbeddingCircuitBreaker } from "./embedding-circuit-breaker.ts";
@@ -1157,12 +1158,17 @@ const associativeMemoryPlugin = {
           };
         }
 
+        // Self-imposed deadline: stop cleanly before the host's compaction/hook
+        // timeout races us out and our work continues unbounded in the
+        // background. Honors agents.defaults.compaction.timeoutSeconds.
+        const signal = AbortSignal.timeout(resolveConsolidationTimeoutMs(openclawConfig));
+
         const mergeContentProducer = async (
           a: { id: string; content: string; type: string },
           b: { id: string; content: string; type: string },
         ) => {
           const prompt = `Merge these two memory notes into a single, concise note that preserves all information. Return ONLY the merged content text, nothing else.\n\nMemory A (${a.type}):\n${a.content}\n\nMemory B (${b.type}):\n${b.content}`;
-          const content = await callLlm(prompt, llmConfig);
+          const content = await callLlm(prompt, llmConfig, signal);
           return { content: content.trim(), type: a.type };
         };
 
@@ -1172,6 +1178,7 @@ const associativeMemoryPlugin = {
             db: ws.manager.getDatabase(),
             mergeContentProducer,
             logger: log,
+            signal,
           });
 
           // Always log detailed report at debug level
@@ -1428,13 +1435,18 @@ const associativeMemoryPlugin = {
       // Full consolidation (includes temporal transitions)
       try {
         const llmConfig = await resolveLlmConfig(openclawConfig, runtimePaths.agentDir, config);
+        // Self-imposed deadline: the cron consolidation runs inside the host's
+        // before_agent_reply hook, which the host may time out. Abort cleanly
+        // first so we never leave work running unbounded after the host has
+        // moved on. Honors agents.defaults.compaction.timeoutSeconds.
+        const signal = AbortSignal.timeout(resolveConsolidationTimeoutMs(openclawConfig));
         const mergeContentProducer = llmConfig
           ? async (
               a: { id: string; content: string; type: string },
               b: { id: string; content: string; type: string },
             ) => {
               const prompt = `Merge these two memory notes into a single, concise note that preserves all information. Return ONLY the merged content text, nothing else.\n\nMemory A (${a.type}):\n${a.content}\n\nMemory B (${b.type}):\n${b.content}`;
-              const content = await callLlm(prompt, llmConfig);
+              const content = await callLlm(prompt, llmConfig, signal);
               return { content: content.trim(), type: a.type };
             }
           : undefined;
@@ -1444,6 +1456,7 @@ const associativeMemoryPlugin = {
           db,
           mergeContentProducer,
           logger: log,
+          signal,
         });
 
         // Always log detailed report at debug level

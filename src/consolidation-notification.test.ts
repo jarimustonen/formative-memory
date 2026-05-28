@@ -24,6 +24,8 @@ const baseResult: ConsolidationResult = {
     exposuresGc: 4,
   },
   durationMs: 142,
+  aborted: false,
+  timings: { preMergeSyncMs: 12, mergeMs: 120, finalizeMs: 10 },
 };
 
 describe("formatDetailedReport", () => {

@@ -28,6 +28,7 @@ import {
   type MemoryCandidate,
 } from "./merge-candidates.ts";
 import { executeMerges, type EmbedderFn, type MergeContentProducer } from "./merge-execution.ts";
+import { isAbortError } from "./abort.ts";
 
 export type ConsolidationParams = {
   db: MemoryDatabase;
@@ -37,6 +38,14 @@ export type ConsolidationParams = {
   embedder?: EmbedderFn;
   /** Logger instance. Falls back to nullLogger (silent). */
   logger?: Logger;
+  /**
+   * Cooperative cancellation. When this fires, consolidation stops merging at
+   * the next pair boundary and runs finalization, leaving the DB consistent
+   * (the deterministic pre-merge phase + clock advance already committed
+   * atomically). The host's compaction/hook timeouts are the motivating
+   * trigger — see docs/v0.6/compaction-measurements.md.
+   */
+  signal?: AbortSignal;
 };
 
 export type ConsolidationSummary = {
@@ -50,10 +59,27 @@ export type ConsolidationSummary = {
   exposuresGc: number;
 };
 
+/**
+ * Wall-clock duration of each consolidation phase, in milliseconds.
+ *
+ * `preMergeSyncMs` is the synchronous, blocking pre-merge transaction — the
+ * figure that must stay well under the host's compaction/hook timeout budget.
+ * `mergeMs` is the async (LLM-bound) merge phase. `finalizeMs` is the
+ * finalization transaction (GC).
+ */
+export type ConsolidationPhaseTimings = {
+  preMergeSyncMs: number;
+  mergeMs: number;
+  finalizeMs: number;
+};
+
 export type ConsolidationResult = {
   ok: boolean;
+  /** True when the run was cut short by `signal`; pre-merge work still committed. */
+  aborted: boolean;
   summary: ConsolidationSummary;
   durationMs: number;
+  timings: ConsolidationPhaseTimings;
 };
 
 /**
@@ -79,9 +105,17 @@ export async function runConsolidation(
 ): Promise<ConsolidationResult> {
   const start = Date.now();
   const log = params.logger ?? nullLogger;
+  const signal = params.signal;
+  const timings: ConsolidationPhaseTimings = { preMergeSyncMs: 0, mergeMs: 0, finalizeMs: 0 };
+  let aborted = false;
+
   // Capture cutoff before any queries to prevent race with concurrent writes.
   // Memories/exposures arriving after this point will be picked up next run.
   const consolidationCutoff = new Date().toISOString();
+  // The merge delta keys off the *previous* cutoff. We capture it before the
+  // pre-merge transaction advances the clock, so merge still sees the sources
+  // exposed since the last completed run.
+  const previousConsolidationAt = params.db.getState("last_consolidation_at");
 
   const summary: ConsolidationSummary = {
     catchUpDecayed: 0,
@@ -96,13 +130,29 @@ export async function runConsolidation(
 
   log.info("consolidation: starting");
 
-  // Transaction 1: Pre-merge deterministic steps
+  // If cancellation already fired before we touched the DB, do nothing.
+  // Returning all-zero with aborted=true keeps the DB untouched and the clock
+  // unadvanced, so the next run redoes everything cleanly.
+  if (signal?.aborted) {
+    log.warn("consolidation: aborted before start; no work performed");
+    return { ok: true, aborted: true, summary, durationMs: Date.now() - start, timings };
+  }
+
+  // Transaction 1: Pre-merge deterministic steps.
+  //
+  // The clock is advanced *inside this transaction*, atomically with decay.
+  // This is the idempotency guarantee: decay and clock-advance commit together
+  // or not at all. If the process dies or is aborted during the async merge
+  // phase below, the next run sees the advanced clock and will not re-decay
+  // (which would silently corrupt memory strengths over time). The synchronous
+  // (node:sqlite) transaction cannot be interrupted mid-flight, so there is no
+  // partial-commit window within this block.
+  const preMergeStart = Date.now();
   params.db.transaction(() => {
     // Phase 4.0 — Catch-up decay for missed cycles
-    const lastAt = params.db.getState("last_consolidation_at");
     let lastConsolidationMs: number | null = null;
-    if (lastAt) {
-      const ms = new Date(lastAt).getTime();
+    if (previousConsolidationAt) {
+      const ms = new Date(previousConsolidationAt).getTime();
       if (Number.isFinite(ms)) lastConsolidationMs = ms;
     }
     summary.catchUpDecayed = applyCatchUpDecay(params.db, lastConsolidationMs, Date.now(), log);
@@ -118,16 +168,23 @@ export async function runConsolidation(
     const pruneResult = applyPruning(params.db, log);
     summary.pruned = pruneResult.memoriesPruned;
     summary.prunedAssociations = pruneResult.associationsPruned;
+
+    // Advance the clock atomically with the deterministic phases above.
+    params.db.setState("last_consolidation_at", consolidationCutoff);
   });
+  timings.preMergeSyncMs = Date.now() - preMergeStart;
 
-  // Phase 4.4–4.5 — Merge (delta: new/exposed sources vs strength-filtered targets)
-  // Wrapped in try/finally: finalization always runs to prevent double-decay on retry.
+  // Phase 4.4–4.5 — Merge (delta: new/exposed sources vs strength-filtered targets).
+  // Best-effort and abortable: the deterministic state is already durable, so a
+  // cut-short merge phase only defers some merges to a later run (un-merged
+  // sources re-qualify on their next exposure). Each individual merge runs in
+  // its own transaction inside executeMerges, so a mid-merge abort cannot leave
+  // a half-written merge.
+  const mergeStart = Date.now();
   try {
-    if (params.mergeContentProducer) {
-      const lastAt = params.db.getState("last_consolidation_at");
-
+    if (params.mergeContentProducer && !signal?.aborted) {
       const sourceMems = params.db.getMergeSources(
-        MERGE_SOURCE_MIN_STRENGTH, lastAt,
+        MERGE_SOURCE_MIN_STRENGTH, previousConsolidationAt,
       );
       const targetMems = params.db.getMergeTargets(MERGE_TARGET_MIN_STRENGTH);
 
@@ -149,30 +206,44 @@ export async function runConsolidation(
 
       if (pairs.length > 0) {
         log.info(`merge: ${pairs.length} candidate pairs found`);
-        const mergeResults = await executeMerges(
-          params.db, pairs, params.mergeContentProducer, params.embedder, log,
+        const mergeOutcome = await executeMerges(
+          params.db, pairs, params.mergeContentProducer, params.embedder, log, signal,
         );
-        summary.merged = mergeResults.length;
+        summary.merged = mergeOutcome.results.length;
+        aborted = mergeOutcome.aborted;
       }
+    } else if (signal?.aborted) {
+      aborted = true;
+    }
+  } catch (err) {
+    // An abort surfacing as an exception (e.g. an aborted in-flight LLM fetch)
+    // is a controlled stop, not a failure: fall through to finalization.
+    if (isAbortError(err) || signal?.aborted) {
+      aborted = true;
+      log.warn("consolidation: merge phase aborted; finalizing committed work");
+    } else {
+      throw err;
     }
   } finally {
-    // Transaction 2: Finalization — always runs to advance the clock.
-    // If merge failed, pre-merge steps are already applied; not advancing
-    // would cause double-decay on the next run.
-    params.db.transaction(() => {
-      summary.exposuresGc = provenanceGC(params.db, 30, log);
-      params.db.setState("last_consolidation_at", consolidationCutoff);
-    });
+    timings.mergeMs = Date.now() - mergeStart;
   }
+
+  // Transaction 2: Finalization (GC). The clock was already advanced in T1, so
+  // this is purely provenance garbage collection and runs even after an abort.
+  const finalizeStart = Date.now();
+  summary.exposuresGc = params.db.transaction(() => provenanceGC(params.db, 30, log));
+  timings.finalizeMs = Date.now() - finalizeStart;
 
   const s = summary;
   log.info(
-    `consolidation: done in ${Date.now() - start}ms — reinforced=${s.reinforced} decayed=${s.decayed} pruned=${s.pruned}+${s.prunedAssociations} merged=${s.merged} transitioned=${s.transitioned}`,
+    `consolidation: done in ${Date.now() - start}ms${aborted ? " (aborted)" : ""} — reinforced=${s.reinforced} decayed=${s.decayed} pruned=${s.pruned}+${s.prunedAssociations} merged=${s.merged} transitioned=${s.transitioned} | sync=${timings.preMergeSyncMs}ms merge=${timings.mergeMs}ms finalize=${timings.finalizeMs}ms`,
   );
 
   return {
     ok: true,
+    aborted,
     summary,
     durationMs: Date.now() - start,
+    timings,
   };
 }

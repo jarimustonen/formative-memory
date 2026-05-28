@@ -307,9 +307,10 @@ describe("executeMerges", () => {
     insertMemory("mem-d", "content D");
 
     const pairs = [makePair("mem-a", "mem-b"), makePair("mem-c", "mem-d")];
-    const results = await executeMerges(db, pairs, stubProducer);
+    const { results, aborted } = await executeMerges(db, pairs, stubProducer);
 
     expect(results).toHaveLength(2);
+    expect(aborted).toBe(false);
   });
 
   it("skips pair if either memory was already consumed", async () => {
@@ -319,7 +320,7 @@ describe("executeMerges", () => {
 
     // mem-b appears in both pairs — second should be skipped
     const pairs = [makePair("mem-a", "mem-b"), makePair("mem-b", "mem-c")];
-    const results = await executeMerges(db, pairs, stubProducer);
+    const { results } = await executeMerges(db, pairs, stubProducer);
 
     expect(results).toHaveLength(1);
     expect(results[0].mergedFrom).toEqual(["mem-a", "mem-b"]);
@@ -330,7 +331,7 @@ describe("executeMerges", () => {
     // mem-b not inserted — simulates pruning
 
     const pairs = [makePair("mem-a", "mem-b")];
-    const results = await executeMerges(db, pairs, stubProducer);
+    const { results } = await executeMerges(db, pairs, stubProducer);
 
     expect(results).toHaveLength(0);
   });
@@ -341,20 +342,22 @@ describe("executeMerges", () => {
     insertMemory("mem-b", "original B");
 
     // First merge
-    const [result1] = await executeMerges(
+    const { results: r1 } = await executeMerges(
       db,
       [makePair("mem-a", "mem-b")],
       stubProducer,
     );
+    const result1 = r1[0];
     const cId = result1.newMemoryId;
 
     // Now merge C (intermediate) with D
     insertMemory("mem-d", "original D");
-    const [result2] = await executeMerges(
+    const { results: r2 } = await executeMerges(
       db,
       [makePair(cId, "mem-d")],
       stubProducer,
     );
+    const result2 = r2[0];
 
     // C should be deleted (intermediate), D weakened (original)
     expect(db.getMemory(cId)).toBeNull();
