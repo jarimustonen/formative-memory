@@ -1,9 +1,9 @@
 ---
 created: 2026-05-27
-updated: 2026-05-27
+updated: 2026-05-28
 type: improvement
 assignee: jari
-status: in-progress
+status: done
 priority: normal
 epic: peculiarly-subdued-cherry
 labels:
@@ -14,6 +14,7 @@ commits:
   summary: adopt asymmetric query/document embedding paths
 - hash: 4dbafda
   summary: validate batch response + plumb asymmetric input to standalone
+closed: 2026-05-28
 ---
 
 # Embedding stack modernization (asymmetric input, local providers, resolution)

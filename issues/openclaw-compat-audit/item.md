@@ -1,9 +1,9 @@
 ---
 created: 2026-05-27
-updated: 2026-05-27
+updated: 2026-05-28
 type: task
 assignee: jari
-status: in-progress
+status: done
 priority: high
 epic: peculiarly-subdued-cherry
 labels:
@@ -19,6 +19,7 @@ commits:
   summary: tighten audit per llm-review (conditional priorities, expanded live verification)
 - hash: e51259d
   summary: link compat audit from AGENTS.md
+closed: 2026-05-28
 ---
 
 # Compat audit: plugin on OpenClaw v2026.5.26 (Sylvia + Metka)

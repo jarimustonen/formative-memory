@@ -1,9 +1,9 @@
 ---
 created: 2026-05-27
-updated: 2026-05-27
+updated: 2026-05-28
 type: improvement
 assignee: jari
-status: in-progress
+status: done
 priority: normal
 epic: peculiarly-subdued-cherry
 labels: [v0.6]
@@ -12,6 +12,7 @@ commits:
   summary: adopt runtime ctx + declare host capabilities
 - hash: 62a0057
   summary: apply review findings — fail-fast workspace, conditional capabilities
+closed: 2026-05-28
 ---
 
 # Context engine modernization (host capabilities, runtime context, checkpoint reuse)

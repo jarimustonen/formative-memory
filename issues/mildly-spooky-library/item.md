@@ -1,10 +1,11 @@
 ---
 created: 2026-05-27
-updated: 2026-05-27
+updated: 2026-05-28
 type: improvement
 status: open
 priority: normal
 labels: [v0.6, follow-up]
+epic: peculiarly-subdued-cherry
 ---
 
 # Embedding identity fingerprint covers asymmetric input types
