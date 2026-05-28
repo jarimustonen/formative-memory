@@ -1005,6 +1005,31 @@ describe("embedding identity persistence", () => {
     ).rejects.toThrow(/model mismatch/i);
   });
 
+  it("warns when the persisted provider is no longer resolvable", async () => {
+    // Pre-seed DB with a provider that the host later stops registering and
+    // that has no standalone fallback (only openai/gemini do).
+    mkdirSync(join(tmpDir, "memory"), { recursive: true });
+    const preDb = new MemoryDatabase(join(tmpDir, "memory", "associations.db"));
+    preDb.setState("embedding_provider_id", "lm-studio");
+    preDb.setState("embedding_model", "some-model");
+    preDb.close();
+
+    mockGetProvider.mockReturnValue(undefined as any);
+
+    const api = fakeApi({ embedding: { provider: "lm-studio", model: "some-model" } });
+    plugin.register(api as any);
+    const tools = getTools(api);
+    const storeTool = tools.find((t: any) => t.name === "memory_store")!;
+
+    await expect(
+      storeTool.execute("call-1", { content: "test", type: "fact" }),
+    ).rejects.toThrow();
+
+    expect(api.logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Pinned embedding provider "lm-studio" is not registered'),
+    );
+  });
+
   it("auto mode uses persisted identity instead of re-selecting", async () => {
     // Pre-seed DB with openai identity. Auto mode should use persisted
     // values even if registry would prefer something else.

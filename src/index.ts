@@ -26,6 +26,7 @@ import {
 } from "openclaw/plugin-sdk/memory-core-host-engine-embeddings";
 import {
   autoSelectStandaloneProvider,
+  isStandaloneProviderId,
   tryCreateStandaloneProvider,
 } from "./standalone-embedding.ts";
 import type { OpenClawConfig } from "openclaw/plugin-sdk";
@@ -483,6 +484,22 @@ function createWorkspace(
         let effectiveModel = config.embedding.model;
 
         if (persistedId) {
+          // Boot-time invariant: the pinned provider must still be
+          // resolvable, or recall silently breaks (the pinned vectors have no
+          // matching embedder). A provider resolves via a host-registered
+          // adapter or the standalone fetch fallback. Warn rather than throw —
+          // a host adapter may register slightly after first resolution, and a
+          // hard failure here would be worse than a degraded BM25-only recall.
+          const pinnedResolvable =
+            getMemoryEmbeddingProvider(persistedId) !== undefined ||
+            isStandaloneProviderId(persistedId);
+          if (!pinnedResolvable) {
+            logger?.warn(
+              `Pinned embedding provider "${persistedId}" is not registered by the host ` +
+                `and has no standalone fallback. Recall will fail until the provider is ` +
+                `re-registered or the DB is re-embedded via migration.`,
+            );
+          }
           if (config.embedding.provider === "auto") {
             // Auto mode: always use persisted identity to prevent drift.
             effectiveProvider = persistedId;

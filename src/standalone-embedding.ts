@@ -16,6 +16,17 @@ import { fetchWithTimeout } from "./http.ts";
 
 type EmbeddingProviderName = "openai" | "gemini";
 
+/**
+ * Provider IDs the standalone fetch-based fallback can serve without a
+ * host-registered adapter. Callers use this to reason about whether a
+ * provider is resolvable even when the memory-core registry is empty.
+ */
+export const STANDALONE_PROVIDER_IDS = ["openai", "gemini"] as const;
+
+export function isStandaloneProviderId(id: string): id is EmbeddingProviderName {
+  return (STANDALONE_PROVIDER_IDS as readonly string[]).includes(id);
+}
+
 type Logger = { warn: (msg: string) => void };
 
 type AsymmetricInputTypes = {
@@ -381,7 +392,7 @@ export async function tryCreateStandaloneProvider(
   logger?: Logger,
   inputTypes?: AsymmetricInputTypes,
 ): Promise<MemoryEmbeddingProvider | null> {
-  if (providerId !== "openai" && providerId !== "gemini") return null;
+  if (!isStandaloneProviderId(providerId)) return null;
 
   const apiKey = await resolveEmbeddingApiKey(cfg, providerId, agentDir);
   if (!apiKey) {
@@ -428,7 +439,7 @@ export async function autoSelectStandaloneProvider(
   logger?: Logger,
   inputTypes?: AsymmetricInputTypes,
 ): Promise<MemoryEmbeddingProvider | null> {
-  for (const id of ["openai", "gemini"] as const) {
+  for (const id of STANDALONE_PROVIDER_IDS) {
     const apiKey = await resolveEmbeddingApiKey(cfg, id, agentDir);
     if (!apiKey) continue;
     if (id === "openai") {
