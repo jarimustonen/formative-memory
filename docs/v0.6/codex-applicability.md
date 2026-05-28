@@ -128,13 +128,24 @@ fully Codex-compatible**:
   used only in a cron-check log string (`src/index.ts:1320`); `sessionsDir`
   is used only for path resolution. So a canonical-session-key change cannot
   by itself orphan or misroute stored memories.
-- **Open risk (carried from the audit):** the autoCapture path consumes
-  `event.cleanedBody` in `before_agent_reply` (`src/index.ts`). v2026.5.18
-  thread-level projection changes how turns are projected, i.e. the *payload
-  shape* the plugin parses — not just identity keys. This has never been
-  tested against the Codex projection. If Codex ever becomes reachable here,
-  autoCapture and context assembly must be validated against projected/
-  resumed threads before relying on them.
+- **Risk surface located:** autoCapture does **not** read
+  `before_agent_reply`'s `cleanedBody` (that string is only used for cron/
+  system-event token matching, `src/index.ts:1323`). The real Codex-
+  projection surface is the context engine's `afterTurn(params)`, which feeds
+  `extractTurnContent(params.messages, params.prePromptMessageCount)` and
+  `userTurnKey(params.messages)` (`src/context-engine.ts:550,576`).
+  v2026.5.18 thread-level projection changes how turns are projected, i.e.
+  the *message shape* these helpers parse — not just identity keys.
+- **Contract test added.** `src/codex-projection-contract.test.ts` pins those
+  helpers against the canonical `AgentMessage` shape that OpenClaw's own Codex
+  projection reads (`extensions/codex/src/app-server/context-engine-projection.ts`,
+  v2026.5.26): string-or-array `content`, text parts as `{type:"text",text}`,
+  and `reasoning`/`toolCall`/`tool_result`/`image` parts ignored. The helpers
+  extract user+assistant text correctly, honour `prePromptMessageCount`, and
+  do not leak reasoning/tool payloads into captured memories. This is a
+  *shape* contract derived from upstream source, **not** a live Codex run —
+  the faithful end-to-end check is deferred to the v2026.5.26 rollout (see
+  the dedicated follow-up issue and `@production-rollout-v06`).
 
 To make config drift onto that untested path **loud rather than silent**, the
 plugin now logs a one-time warning when `before_agent_reply` observes a
