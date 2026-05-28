@@ -192,7 +192,7 @@ the live verification section closes out cleanly.
 
 | Risk surface                       | Existing issue                  | Proposed action (pending live boot) |
 |------------------------------------|---------------------------------|--------|
-| Embedding contract (type)          | `@embedding-provider-contract`  | **Tentatively lower from high → normal.** No new contract breakage in the v2026.5.22→v2026.5.26 window at the type level. The unwired `contextEngineHostCapabilities` declaration from `#84994` remains the open work. **Caveat (not verified by this audit):** if the host *requires* the capability declaration to activate the context engine, the engine could be silently disabled even though the type contract is satisfied. Keep at `high` if the live boot shows the context engine is not loaded. |
+| Embedding contract (type)          | `@embedding-provider-contract`  | **Confirmed: no breaking adaptation required.** `#84947` (v2026.5.22) is *additive* — it added a new parallel SDK subpath `openclaw/plugin-sdk/embedding-providers` (`EmbeddingProvider`/`EmbeddingProviderAdapter`). The path the plugin consumes (`memory-core-host-engine-embeddings` → `MemoryEmbeddingProvider`, `getMemoryEmbeddingProvider`, `listMemoryEmbeddingProviders`) is unchanged through v2026.5.26 (verified by diffing the type at `#84947`'s parent vs `v2026.5.26`: identical except an unused additive `local.contextSize?`). `pnpm build` + full test suite green. The provider-ID stability assertion (below) was added as defensive hardening for production rollout. The unwired `contextEngineHostCapabilities` declaration from `#84994` remains separate work under `@context-engine-modernization`. **Caveat (not verified by this audit):** if the host *requires* the capability declaration to activate the context engine, the engine could be silently disabled even though the type contract is satisfied — confirm at live boot. |
 | Compaction safety                  | `@compaction-safety`            | **Tentatively lower from high → normal.** The big-piece work this issue was scoped for (chunk + AbortSignal + transaction rollback) was the host's problem and has now landed upstream (`f0061ddc`, `bcde7b13`). **Caveat:** the plugin's consolidation cron and the host's compaction can still contend for the SQLite store. The host fixes do not protect us from `SQLITE_BUSY` if both touch the same DB concurrently. Keep at `high` until the integration test harness has a race-window testcase, or until live verification observes one consolidation cron tick during an active compaction window without errors. |
 | Codex session keys / projection    | `@codex-harness-compat`         | **Investigate, do not yet defer.** `bf0228b5` is plainly Codex-only. `c5530c79` ("skip canonical session migration parses") touches canonical-session code; this audit could not prove from static analysis that canonical sessions are Codex-exclusive on the heartbeat code path. The plugin's `before_agent_reply` handler reads `cleanedBody` — same string type either way — so a shape change in canonical-session projection on the heartbeat path would not show up in the type diff. **Action:** trace whether `before_agent_reply` event construction can flow through canonical-session projection on a non-Codex harness, *then* decide defer vs. keep. |
 | Context engine host capabilities   | `@context-engine-modernization` | **Confirm priority.** Still applies (host capability declaration from v2026.5.22 `#84994` is not yet wired). See also the caveat under `@embedding-provider-contract`. |
@@ -203,16 +203,19 @@ the live verification section closes out cleanly.
 This audit explicitly proposes two new tracker items (open if the live
 boot confirms the broader audit conclusions):
 
-- **Provider-ID stability assertion.** The plugin pins
-  `embedding_provider_id` and `embedding_model` to the DB on first
-  successful resolution (`src/index.ts:502-507`). The current code has
-  no upgrade-time invariant check that the pinned `id` is still
-  registered by the host. v2026.5.22→v2026.5.26 happens to keep
-  `openai`, `gemini`, `bedrock`, `deepinfra` adapter IDs unchanged
-  (verified by inspecting each adapter file at both tags), so this is
-  not an immediate risk — but any future provider rename would silently
-  orphan every pinned row. Worth a 5-line invariant + boot-time log.
-- **Local-embedding-worker selection path.** Our
+- **Provider-ID stability assertion.** ✅ **Done (embedding-provider-contract).**
+  The plugin pins `embedding_provider_id` and `embedding_model` to the
+  DB on first successful resolution. It now warns at first resolution
+  when the pinned `id` is neither a host-registered adapter
+  (`getMemoryEmbeddingProvider`) nor a standalone fallback
+  (`isStandaloneProviderId` → openai/gemini); see the `if (persistedId)`
+  block in `createWorkspace`'s `getProvider`. Non-fatal by design: a
+  host adapter may register slightly after first resolution, and a hard
+  failure would be worse than degraded BM25-only recall. v2026.5.22→
+  v2026.5.26 keeps `openai`, `gemini`, `bedrock`, `deepinfra` adapter
+  IDs unchanged, so this guards against future renames, not a current
+  break.
+- **Local-embedding-worker selection path.** ⏳ **Filed as spinoff.** Our
   `autoSelectStandaloneProvider` only iterates `["openai","gemini"]`,
   but `listMemoryEmbeddingProviders()` returns *all* registered
   adapters including local ones in `auto` mode. The auto-select loop
@@ -221,7 +224,16 @@ boot confirms the broader audit conclusions):
   adapter on a host where one is installed. Either document that
   selection as a supported user choice (and inherit `#85348`'s local
   worker concerns), or actively exclude `transport === "local"` in
-  auto mode.
+  auto mode. This is a genuine two-sided behavior decision (excluding
+  local would break a local-only host), so it is tracked separately
+  rather than bundled into the contract-adaptation change.
+
+  **Note on `#85348` (local worker safety):** not applicable to plugin
+  code. It hardens the host's in-process GGUF worker
+  (`createLocalEmbeddingProvider`); the plugin never constructs local
+  workers — it delegates to host adapters via `adapter.create()`, so it
+  inherits the fix transparently. None of the bundled providers in
+  scope (openai/ollama/lmstudio/gemini) declare `transport: "local"`.
 
 ## Live verification — required to close the gap
 
