@@ -1,12 +1,18 @@
 ---
 created: 2026-05-27
-updated: 2026-05-27
+updated: 2026-05-28
 type: chore
 assignee: jari
-status: open
+status: done
 priority: normal
 epic: peculiarly-subdued-cherry
 labels: [v0.6]
+commits:
+- hash: 5398aeb
+  summary: analyze v2026.5.23-v2026.5.26 plugin impact in homebase tracker
+- hash: b48f5a8
+  summary: apply llm-review accuracy fixes to v2026.5.23-v2026.5.26 notes
+closed: 2026-05-28
 ---
 
 # Refresh OpenClaw release tracker (v2026.5.23–v2026.5.26)
