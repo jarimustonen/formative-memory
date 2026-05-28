@@ -3,7 +3,7 @@ created: 2026-05-27
 updated: 2026-05-28
 type: feature
 assignee: jari
-status: in-progress
+status: done
 priority: high
 epic: peculiarly-subdued-cherry
 labels:
@@ -19,6 +19,7 @@ commits:
   summary: re-review fix — surface GC failures except when masking a merge error
 - hash: 018696f
   summary: fix pre-existing index.test.ts timeouts (mock slow SDK auth resolver) — unblocks full suite
+closed: 2026-05-28
 ---
 
 # Compaction safety & resilience (timeouts, AbortSignal, rollback)
