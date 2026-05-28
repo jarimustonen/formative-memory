@@ -14,14 +14,16 @@ import { fetchWithTimeout } from "./http.ts";
 
 // -- Types --
 
-type EmbeddingProviderName = "openai" | "gemini";
-
 /**
  * Provider IDs the standalone fetch-based fallback can serve without a
  * host-registered adapter. Callers use this to reason about whether a
- * provider is resolvable even when the memory-core registry is empty.
+ * provider has a standalone implementation even when the memory-core
+ * registry is empty. The id-name type is derived from this list so the two
+ * can't drift.
  */
 export const STANDALONE_PROVIDER_IDS = ["openai", "gemini"] as const;
+
+type EmbeddingProviderName = (typeof STANDALONE_PROVIDER_IDS)[number];
 
 export function isStandaloneProviderId(id: string): id is EmbeddingProviderName {
   return (STANDALONE_PROVIDER_IDS as readonly string[]).includes(id);
@@ -400,17 +402,25 @@ export async function tryCreateStandaloneProvider(
     return null;
   }
 
-  if (providerId === "openai") {
-    // OpenAI embedding API has no asymmetric input concept; warn rather than
-    // silently accept misconfiguration.
-    if (inputTypes?.queryInputType || inputTypes?.documentInputType) {
-      logger?.warn(
-        "Standalone OpenAI: queryInputType/documentInputType set but OpenAI's embeddings API has no asymmetric-input support; ignoring",
-      );
+  switch (providerId) {
+    case "openai":
+      // OpenAI embedding API has no asymmetric input concept; warn rather than
+      // silently accept misconfiguration.
+      if (inputTypes?.queryInputType || inputTypes?.documentInputType) {
+        logger?.warn(
+          "Standalone OpenAI: queryInputType/documentInputType set but OpenAI's embeddings API has no asymmetric-input support; ignoring",
+        );
+      }
+      return createOpenAiProvider(apiKey, model);
+    case "gemini":
+      return createGeminiProvider(apiKey, model, inputTypes, logger);
+    default: {
+      // Exhaustiveness guard: adding an id to STANDALONE_PROVIDER_IDS without
+      // a case here is a compile error, not a silent mis-route.
+      const _unhandled: never = providerId;
+      return _unhandled;
     }
-    return createOpenAiProvider(apiKey, model);
   }
-  return createGeminiProvider(apiKey, model, inputTypes, logger);
 }
 
 /**
@@ -442,18 +452,24 @@ export async function autoSelectStandaloneProvider(
   for (const id of STANDALONE_PROVIDER_IDS) {
     const apiKey = await resolveEmbeddingApiKey(cfg, id, agentDir);
     if (!apiKey) continue;
-    if (id === "openai") {
-      if (inputTypes?.queryInputType || inputTypes?.documentInputType) {
-        logger?.warn(
-          "Standalone OpenAI: queryInputType/documentInputType set but OpenAI's embeddings API has no asymmetric-input support; ignoring",
-        );
+    switch (id) {
+      case "openai":
+        if (inputTypes?.queryInputType || inputTypes?.documentInputType) {
+          logger?.warn(
+            "Standalone OpenAI: queryInputType/documentInputType set but OpenAI's embeddings API has no asymmetric-input support; ignoring",
+          );
+        }
+        return createOpenAiProvider(apiKey);
+      case "gemini":
+        return createGeminiProvider(apiKey, undefined, inputTypes, logger);
+      default: {
+        const _unhandled: never = id;
+        return _unhandled;
       }
-      return createOpenAiProvider(apiKey);
     }
-    return createGeminiProvider(apiKey, undefined, inputTypes, logger);
   }
   logger?.warn(
-    `Standalone embedding auto-select: no API key found for openai or gemini`,
+    `Standalone embedding auto-select: no API key found for ${STANDALONE_PROVIDER_IDS.join(" or ")}`,
   );
   return null;
 }

@@ -1005,18 +1005,64 @@ describe("embedding identity persistence", () => {
     ).rejects.toThrow(/model mismatch/i);
   });
 
-  it("warns when the persisted provider is no longer resolvable", async () => {
-    // Pre-seed DB with a provider that the host later stops registering and
-    // that has no standalone fallback (only openai/gemini do).
+  const PINNED_ORPHAN_RE = /Pinned embedding provider "lm-studio".*no registered host adapter/;
+
+  function seedPersisted(id: string, model: string): void {
     mkdirSync(join(tmpDir, "memory"), { recursive: true });
     const preDb = new MemoryDatabase(join(tmpDir, "memory", "associations.db"));
-    preDb.setState("embedding_provider_id", "lm-studio");
-    preDb.setState("embedding_model", "some-model");
+    preDb.setState("embedding_provider_id", id);
+    preDb.setState("embedding_model", model);
     preDb.close();
+  }
 
+  it("warns once when the pinned provider is orphaned (no adapter, no standalone)", async () => {
+    seedPersisted("lm-studio", "some-model");
     mockGetProvider.mockReturnValue(undefined as any);
 
     const api = fakeApi({ embedding: { provider: "lm-studio", model: "some-model" } });
+    plugin.register(api as any);
+    const tools = getTools(api);
+    const storeTool = tools.find((t: any) => t.name === "memory_store")!;
+
+    // Two failed operations: cache is cleared on each failure, but the latch
+    // must keep the diagnostic to a single emission.
+    await expect(
+      storeTool.execute("call-1", { content: "test", type: "fact" }),
+    ).rejects.toThrow();
+    await expect(
+      storeTool.execute("call-2", { content: "test2", type: "fact" }),
+    ).rejects.toThrow();
+
+    const matches = api.logger.warn.mock.calls.filter(([msg]: [string]) =>
+      PINNED_ORPHAN_RE.test(String(msg)),
+    );
+    expect(matches).toHaveLength(1);
+  });
+
+  it("does not warn about the pinned provider when config mismatch throws first", async () => {
+    // Pinned lm-studio (now uninstalled), config explicitly switched to openai.
+    // The actionable error is the provider mismatch — the orphan warning would
+    // be contradictory noise.
+    seedPersisted("lm-studio", "some-model");
+    mockGetProvider.mockReturnValue(undefined as any);
+
+    const api = fakeApi({ embedding: { provider: "openai", model: "text-embedding-3-small" } });
+    plugin.register(api as any);
+    const tools = getTools(api);
+    const storeTool = tools.find((t: any) => t.name === "memory_store")!;
+
+    await expect(
+      storeTool.execute("call-1", { content: "test", type: "fact" }),
+    ).rejects.toThrow(/provider mismatch/i);
+
+    expect(api.logger.warn).not.toHaveBeenCalledWith(expect.stringMatching(PINNED_ORPHAN_RE));
+  });
+
+  it("warns about orphaned pinned provider in auto mode", async () => {
+    seedPersisted("lm-studio", "some-model");
+    mockGetProvider.mockReturnValue(undefined as any);
+
+    const api = fakeApi(); // auto mode
     plugin.register(api as any);
     const tools = getTools(api);
     const storeTool = tools.find((t: any) => t.name === "memory_store")!;
@@ -1025,8 +1071,27 @@ describe("embedding identity persistence", () => {
       storeTool.execute("call-1", { content: "test", type: "fact" }),
     ).rejects.toThrow();
 
-    expect(api.logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('Pinned embedding provider "lm-studio" is not registered'),
+    expect(api.logger.warn).toHaveBeenCalledWith(expect.stringMatching(PINNED_ORPHAN_RE));
+  });
+
+  it("does not emit the orphan warning for a standalone-capable pinned id", async () => {
+    // openai has a standalone fallback; even with no registry adapter and no
+    // API key (so resolution still fails), the orphan diagnostic must not fire
+    // because the failure is a credential problem, not an orphaned vector store.
+    seedPersisted("openai", "text-embedding-3-small");
+    mockGetProvider.mockReturnValue(undefined as any);
+
+    const api = fakeApi({ embedding: { provider: "openai", model: "text-embedding-3-small" } });
+    plugin.register(api as any);
+    const tools = getTools(api);
+    const storeTool = tools.find((t: any) => t.name === "memory_store")!;
+
+    await expect(
+      storeTool.execute("call-1", { content: "test", type: "fact" }),
+    ).rejects.toThrow();
+
+    expect(api.logger.warn).not.toHaveBeenCalledWith(
+      expect.stringMatching(/Pinned embedding provider "openai".*no registered host adapter/),
     );
   });
 

@@ -205,16 +205,19 @@ boot confirms the broader audit conclusions):
 
 - **Provider-ID stability assertion.** ✅ **Done (embedding-provider-contract).**
   The plugin pins `embedding_provider_id` and `embedding_model` to the
-  DB on first successful resolution. It now warns at first resolution
-  when the pinned `id` is neither a host-registered adapter
+  DB on first successful resolution. When provider resolution *fails*
+  and the pinned `id` is neither a host-registered adapter
   (`getMemoryEmbeddingProvider`) nor a standalone fallback
-  (`isStandaloneProviderId` → openai/gemini); see the `if (persistedId)`
-  block in `createWorkspace`'s `getProvider`. Non-fatal by design: a
-  host adapter may register slightly after first resolution, and a hard
-  failure would be worse than degraded BM25-only recall. v2026.5.22→
-  v2026.5.26 keeps `openai`, `gemini`, `bedrock`, `deepinfra` adapter
-  IDs unchanged, so this guards against future renames, not a current
-  break.
+  (`isStandaloneProviderId` → openai/gemini), it now emits a
+  latched (once-per-workspace) diagnostic; see the `catch` around
+  `resolveEmbeddingProvider` in `createWorkspace`'s `getProvider`.
+  Deliberately on the failure path, not eagerly: a host adapter may
+  register slightly after first resolution (heartbeat/cron cold starts),
+  so warning before an actual failure would be spurious. Non-fatal — the
+  original error still propagates and recall degrades to BM25 when
+  embeddings aren't required. v2026.5.22→v2026.5.26 keeps `openai`,
+  `gemini`, `bedrock`, `deepinfra` adapter IDs unchanged, so this guards
+  against future renames, not a current break.
 - **Local-embedding-worker selection path.** ⏳ **Filed as spinoff.** Our
   `autoSelectStandaloneProvider` only iterates `["openai","gemini"]`,
   but `listMemoryEmbeddingProviders()` returns *all* registered

@@ -458,6 +458,12 @@ function createWorkspace(
   // in the async body of getProvider, which runs after ws is fully built.
   let dbRef: MemoryDatabase | null = null;
 
+  // Latch so the "pinned provider orphaned" diagnostic is emitted at most
+  // once per workspace lifetime. providerPromise is cleared on every failure
+  // (self-healing retry), so without this the warning would repeat on every
+  // memory operation while the provider stays unresolvable.
+  let warnedPinnedUnresolvable = false;
+
   const getProvider = (): Promise<MemoryEmbeddingProvider> => {
     if (!providerPromise) {
       const currentAgentDir = getAgentDir();
@@ -484,22 +490,6 @@ function createWorkspace(
         let effectiveModel = config.embedding.model;
 
         if (persistedId) {
-          // Boot-time invariant: the pinned provider must still be
-          // resolvable, or recall silently breaks (the pinned vectors have no
-          // matching embedder). A provider resolves via a host-registered
-          // adapter or the standalone fetch fallback. Warn rather than throw —
-          // a host adapter may register slightly after first resolution, and a
-          // hard failure here would be worse than a degraded BM25-only recall.
-          const pinnedResolvable =
-            getMemoryEmbeddingProvider(persistedId) !== undefined ||
-            isStandaloneProviderId(persistedId);
-          if (!pinnedResolvable) {
-            logger?.warn(
-              `Pinned embedding provider "${persistedId}" is not registered by the host ` +
-                `and has no standalone fallback. Recall will fail until the provider is ` +
-                `re-registered or the DB is re-embedded via migration.`,
-            );
-          }
           if (config.embedding.provider === "auto") {
             // Auto mode: always use persisted identity to prevent drift.
             effectiveProvider = persistedId;
@@ -525,17 +515,46 @@ function createWorkspace(
           }
         }
 
-        const provider = await resolveEmbeddingProvider(
-          effectiveProvider,
-          openclawConfig,
-          currentAgentDir,
-          effectiveModel,
-          logger,
-          {
-            queryInputType: config.embedding.queryInputType,
-            documentInputType: config.embedding.documentInputType,
-          },
-        );
+        let provider: MemoryEmbeddingProvider;
+        try {
+          provider = await resolveEmbeddingProvider(
+            effectiveProvider,
+            openclawConfig,
+            currentAgentDir,
+            effectiveModel,
+            logger,
+            {
+              queryInputType: config.embedding.queryInputType,
+              documentInputType: config.embedding.documentInputType,
+            },
+          );
+        } catch (err) {
+          // Diagnostic for orphaned DB-pinned identity: if the resolution we
+          // just attempted WAS the pinned provider and that id has no known
+          // implementation path (no host adapter, no standalone fallback), its
+          // stored vectors can no longer be matched. Checked here — after a
+          // real failure — so a late-registering host adapter (heartbeat/cron
+          // cold starts) doesn't trigger a spurious warning. Latched to fire
+          // once per workspace. Non-fatal: the original error still propagates,
+          // and recall degrades to BM25 when embeddings aren't required.
+          if (
+            persistedId !== null &&
+            effectiveProvider === persistedId &&
+            !warnedPinnedUnresolvable &&
+            getMemoryEmbeddingProvider(persistedId) === undefined &&
+            !isStandaloneProviderId(persistedId)
+          ) {
+            warnedPinnedUnresolvable = true;
+            logger?.warn(
+              `Pinned embedding provider "${persistedId}" (model "${persistedModel ?? "unknown"}") ` +
+                `has no registered host adapter and no standalone fallback, so its stored vectors ` +
+                `can no longer be matched. Embedding-backed memory operations will fail (or degrade ` +
+                `to keyword-only BM25 recall when requireEmbedding is false) until an adapter with ` +
+                `id "${persistedId}" is restored or the database is re-embedded under a new provider.`,
+            );
+          }
+          throw err;
+        }
 
         // Persist identity on first successful resolution — locks in the
         // chosen provider/model for future runs.
