@@ -9,6 +9,9 @@ epic: peculiarly-subdued-cherry
 labels:
 - v0.6
 - blocked-by:openclaw-compat-audit
+commits:
+- hash: '9830325'
+  summary: record Codex harness as not-applicable for Sylvia/Metka
 ---
 
 # Codex harness compatibility (session key, thread projection, entry helpers)

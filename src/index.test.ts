@@ -192,6 +192,39 @@ describe("plugin registration", () => {
     expect(replyHook![1]).toBeTypeOf("function");
   });
 
+  it("warns once when an OpenAI/Codex agent harness is detected, not for PI", async () => {
+    const api = fakeApi();
+    plugin.register(api as any);
+
+    const replyHook = api.on.mock.calls.find(
+      (c: any) => c[0] === "before_agent_reply",
+    );
+    const handler = replyHook![1] as (e: any, c: any) => Promise<unknown>;
+    const codexWarned = () =>
+      api.logger.warn.mock.calls.some((c: any) =>
+        String(c[0]).includes("Codex/OpenAI agent harness detected"),
+      );
+
+    // PI/other providers must not warn.
+    await handler({ cleanedBody: "" }, { modelProviderId: "deepseek" });
+    expect(codexWarned()).toBe(false);
+
+    // First Codex-provider turn warns.
+    await handler({ cleanedBody: "" }, { modelProviderId: "openai-codex" });
+    expect(codexWarned()).toBe(true);
+    const firstCount = api.logger.warn.mock.calls.filter((c: any) =>
+      String(c[0]).includes("Codex/OpenAI agent harness detected"),
+    ).length;
+    expect(firstCount).toBe(1);
+
+    // Subsequent turns do not re-warn (one-time guard).
+    await handler({ cleanedBody: "" }, { modelProviderId: "openai" });
+    const secondCount = api.logger.warn.mock.calls.filter((c: any) =>
+      String(c[0]).includes("Codex/OpenAI agent harness detected"),
+    ).length;
+    expect(secondCount).toBe(1);
+  });
+
   it("registers /memory-sleep command", () => {
     const api = fakeApi();
     plugin.register(api as any);

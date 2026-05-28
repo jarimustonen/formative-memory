@@ -883,6 +883,16 @@ function createMemoryTools(
 // that never receive a tool call (no agentDir) or service start (no stateDir).
 let persistedStateDir: string | undefined;
 
+// One-time guard for the Codex/OpenAI agent-harness incompatibility warning.
+// See docs/v0.6/codex-applicability.md: the plugin is validated only against
+// the PI harness. The Codex harness (provider openai/openai-codex) projects
+// turns differently (v2026.5.18 thread projection, v2026.5.22 canonical
+// session key #84954), which the autoCapture path has never been tested
+// against. This guard makes config drift onto that path loud instead of
+// silently corrupting captured memories.
+const CODEX_HARNESS_PROVIDER_IDS = new Set(["openai", "openai-codex", "codex"]);
+let warnedCodexHarness = false;
+
 const associativeMemoryPlugin = {
   id: "formative-memory",
   name: "Formative Memory",
@@ -1307,6 +1317,16 @@ const associativeMemoryPlugin = {
       event: PluginHookBeforeAgentReplyEvent,
       ctx: PluginHookAgentContext,
     ): Promise<PluginHookBeforeAgentReplyResult | void> => {
+      if (!warnedCodexHarness && ctx?.modelProviderId
+        && CODEX_HARNESS_PROVIDER_IDS.has(ctx.modelProviderId.trim().toLowerCase())) {
+        warnedCodexHarness = true;
+        log.warn(
+          `Codex/OpenAI agent harness detected (provider="${ctx.modelProviderId}"). `
+          + `formative-memory is not validated against the Codex thread-projection path; `
+          + `autoCapture may see a different turn shape. See docs/v0.6/codex-applicability.md.`,
+        );
+      }
+
       const body = event?.cleanedBody;
       if (!body) return;
 
