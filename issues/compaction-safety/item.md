@@ -10,6 +10,15 @@ labels:
 - v0.6
 - blocked-by:openclaw-compat-audit
 - blocks:production-rollout-v06
+commits:
+- hash: '07366e6'
+  summary: abort-safe + crash-idempotent consolidation, deadline wiring, timings, regression tests
+- hash: f1533f1
+  summary: panel-review fixes — abort classification, GC-in-finally, clock-read-in-txn race, timeout guards, regression tests
+- hash: 9da4785
+  summary: re-review fix — surface GC failures except when masking a merge error
+- hash: 018696f
+  summary: fix pre-existing index.test.ts timeouts (mock slow SDK auth resolver) — unblocks full suite
 ---
 
 # Compaction safety & resilience (timeouts, AbortSignal, rollback)
