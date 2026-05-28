@@ -112,10 +112,11 @@ export async function runConsolidation(
   // Capture cutoff before any queries to prevent race with concurrent writes.
   // Memories/exposures arriving after this point will be picked up next run.
   const consolidationCutoff = new Date().toISOString();
-  // The merge delta keys off the *previous* cutoff. We capture it before the
-  // pre-merge transaction advances the clock, so merge still sees the sources
-  // exposed since the last completed run.
-  const previousConsolidationAt = params.db.getState("last_consolidation_at");
+  // The merge delta keys off the *previous* cutoff. It is read inside the
+  // pre-merge transaction (below) under the BEGIN IMMEDIATE write lock — not
+  // here — so a concurrent writer cannot advance the clock between the read and
+  // the decay it feeds. Captured into this outer binding for the merge phase.
+  let previousConsolidationAt: string | null = null;
 
   const summary: ConsolidationSummary = {
     catchUpDecayed: 0,
@@ -140,15 +141,21 @@ export async function runConsolidation(
 
   // Transaction 1: Pre-merge deterministic steps.
   //
-  // The clock is advanced *inside this transaction*, atomically with decay.
-  // This is the idempotency guarantee: decay and clock-advance commit together
-  // or not at all. If the process dies or is aborted during the async merge
-  // phase below, the next run sees the advanced clock and will not re-decay
-  // (which would silently corrupt memory strengths over time). The synchronous
-  // (node:sqlite) transaction cannot be interrupted mid-flight, so there is no
-  // partial-commit window within this block.
+  // The previous clock is read AND advanced *inside this transaction*,
+  // atomically with decay. This is the idempotency guarantee: the read of
+  // last_consolidation_at, the decay it drives, and the clock-advance all
+  // commit together or not at all, under the same BEGIN IMMEDIATE write lock.
+  // If the process dies or is aborted during the async merge phase below, the
+  // next run sees the advanced clock and will not re-decay (which would
+  // silently corrupt memory strengths over time). Reading the clock inside the
+  // lock also prevents a concurrent writer from advancing it between the read
+  // and the decay. The synchronous (node:sqlite) transaction cannot be
+  // interrupted mid-flight, so there is no partial-commit window within this
+  // block (but note: an AbortSignal cannot interrupt it either — see the merge
+  // phase for where cancellation actually takes effect).
   const preMergeStart = Date.now();
   params.db.transaction(() => {
+    previousConsolidationAt = params.db.getState("last_consolidation_at");
     // Phase 4.0 — Catch-up decay for missed cycles
     let lastConsolidationMs: number | null = null;
     if (previousConsolidationAt) {
@@ -206,6 +213,9 @@ export async function runConsolidation(
 
       if (pairs.length > 0) {
         log.info(`merge: ${pairs.length} candidate pairs found`);
+        // executeMerges absorbs in-flight abort itself and returns partial
+        // results, so summary.merged stays accurate even when the deadline
+        // fires mid-merge. A non-abort error still propagates here.
         const mergeOutcome = await executeMerges(
           params.db, pairs, params.mergeContentProducer, params.embedder, log, signal,
         );
@@ -216,9 +226,12 @@ export async function runConsolidation(
       aborted = true;
     }
   } catch (err) {
-    // An abort surfacing as an exception (e.g. an aborted in-flight LLM fetch)
-    // is a controlled stop, not a failure: fall through to finalization.
-    if (isAbortError(err) || signal?.aborted) {
+    // Only a genuine cancellation is a controlled stop. We classify on the
+    // error itself (isAbortError), NOT on signal.aborted — otherwise a real DB
+    // failure (SQLITE_BUSY/IOERR/constraint) that happens to coincide with an
+    // already-fired deadline would be silently downgraded to a benign abort and
+    // never surfaced. Production DB-integrity failures must propagate.
+    if (isAbortError(err)) {
       aborted = true;
       log.warn("consolidation: merge phase aborted; finalizing committed work");
     } else {
@@ -226,13 +239,24 @@ export async function runConsolidation(
     }
   } finally {
     timings.mergeMs = Date.now() - mergeStart;
-  }
 
-  // Transaction 2: Finalization (GC). The clock was already advanced in T1, so
-  // this is purely provenance garbage collection and runs even after an abort.
-  const finalizeStart = Date.now();
-  summary.exposuresGc = params.db.transaction(() => provenanceGC(params.db, 30, log));
-  timings.finalizeMs = Date.now() - finalizeStart;
+    // Transaction 2: Finalization (GC). The clock was already advanced in T1,
+    // so this is purely provenance garbage collection. It runs in `finally` so
+    // it executes after an abort AND after a rethrown non-abort merge error,
+    // preserving the pre-change guarantee that GC is never skipped. A failure
+    // here is itself swallowed: the clock is already durable, so leaking some
+    // exposures for one cycle must not mask the original merge error or break a
+    // controlled abort.
+    const finalizeStart = Date.now();
+    try {
+      summary.exposuresGc = params.db.transaction(() => provenanceGC(params.db, 30, log));
+    } catch (gcErr) {
+      log.warn(
+        `consolidation: finalization GC failed (non-fatal): ${gcErr instanceof Error ? gcErr.message : String(gcErr)}`,
+      );
+    }
+    timings.finalizeMs = Date.now() - finalizeStart;
+  }
 
   const s = summary;
   log.info(

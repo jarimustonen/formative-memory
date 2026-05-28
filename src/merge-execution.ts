@@ -16,6 +16,7 @@
  * Architecture: v2 §9.
  */
 
+import { isAbortError } from "./abort.ts";
 import type { MemoryDatabase, MemoryRow } from "./db.ts";
 import { contentHash } from "./hash.ts";
 import type { Logger } from "./logger.ts";
@@ -233,7 +234,22 @@ export async function executeMerges(
     if (consumed.has(pair.a) || consumed.has(pair.b)) continue;
     if (!db.getMemory(pair.a) || !db.getMemory(pair.b)) continue;
 
-    const result = await executeMerge(db, pair, contentProducer, embedder, log);
+    let result: MergeResult;
+    try {
+      result = await executeMerge(db, pair, contentProducer, embedder, log);
+    } catch (err) {
+      // The deadline can fire while a merge's LLM/embedder call is in flight,
+      // surfacing as an abort error. Treat that as a clean stop and return the
+      // merges already committed (so the caller's count stays accurate) rather
+      // than throwing away that information. Classify on the error itself, not
+      // signal.aborted — a real DB failure that coincides with a fired deadline
+      // must still propagate. A non-abort failure still throws.
+      if (isAbortError(err)) {
+        log.warn(`merge: aborted mid-pair after ${results.length} merge(s)`);
+        return { results, aborted: true };
+      }
+      throw err;
+    }
     results.push(result);
 
     consumed.add(pair.a);

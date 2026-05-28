@@ -41,7 +41,10 @@ const { mockCallLlm } = vi.hoisted(() => ({
         const t = setTimeout(resolve, 50);
         signal?.addEventListener("abort", () => {
           clearTimeout(t);
-          reject(signal.reason ?? new DOMException("aborted", "AbortError"));
+          // AbortSignal.timeout() aborts with a TimeoutError, not an
+          // AbortError — reject with the signal's real reason so the test
+          // exercises the production abort-classification path.
+          reject(signal.reason ?? new DOMException("timed out", "TimeoutError"));
         });
       });
       return "merged content (stub)";
@@ -115,6 +118,19 @@ describe("compaction safety: consolidation under contention", () => {
     const count = verify.prepare("SELECT COUNT(*) AS n FROM memories").get() as { n: number };
     expect(count.n).toBe(2);
     verify.close();
+
+    // The next cron tick retries cleanly now that the lock is released: a
+    // second run succeeds and advances the clock. This is the header-level
+    // "retries cleanly" guarantee — the failed run left no poison state.
+    const sleep2 = boot.commands.find((c) => c.name === "memory-sleep")!;
+    const retry = await sleep2.handler();
+    expect(retry.text.toLowerCase()).not.toContain("failed");
+    const verify2 = new DatabaseSync(dbFile(boot.tmpDir));
+    const clock2 = verify2.prepare(
+      "SELECT value FROM state WHERE key = 'last_consolidation_at'",
+    ).get() as { value?: string } | undefined;
+    expect(clock2?.value).toBeTruthy();
+    verify2.close();
   });
 
   it("honors an abort on the cron path and still advances the clock", async () => {

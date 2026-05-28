@@ -20,25 +20,35 @@ export function isAbortError(err: unknown): boolean {
 
 /**
  * Resolve the consolidation deadline (ms) from the host's compaction timeout
- * config, mirroring OpenClaw's `resolveCompactionTimeoutMs`.
+ * config, derived from OpenClaw's `resolveCompactionTimeoutMs`.
  *
  * The plugin's nightly consolidation runs under the host's hook/compaction
- * timeout budget. We self-impose the same budget so we stop cleanly *before*
- * the host races us out — at which point our work would otherwise continue
- * unbounded in the background with no one awaiting it.
+ * timeout budget. We self-impose a slightly *shorter* budget (the host's value
+ * minus a preemption margin) so the abortable merge phase stops cleanly a beat
+ * *before* the host races us out — at which point our async work would
+ * otherwise continue unbounded in the background with nothing awaiting it.
+ * (The margin only helps the async, signal-cooperative parts: it cannot
+ * interrupt a synchronous node:sqlite transaction or a busy_timeout wait.)
  *
  * `agents.defaults.compaction.timeoutSeconds` is the operator-facing lever
- * (Success Criteria: "explicit longer timeout"). Falls back to the host's
- * 900s (15 min) embedded-compaction default when unset.
+ * (Success Criteria: "explicit longer timeout"). A value below 1s (e.g. a
+ * fractional 0.5) would floor to a 0ms — i.e. immediate — abort, silently
+ * stopping consolidation entirely; such values are rejected in favor of the
+ * default. Unset/invalid falls back to the host's 900s embedded default.
  */
 export const DEFAULT_COMPACTION_TIMEOUT_MS = 900_000;
 const MAX_SAFE_TIMEOUT_MS = 2_147_000_000;
+/** Fraction of the host budget we allow ourselves, leaving headroom to preempt. */
+const PREEMPTION_MARGIN = 0.9;
 
 export function resolveConsolidationTimeoutMs(cfg: unknown): number {
   const raw = (cfg as { agents?: { defaults?: { compaction?: { timeoutSeconds?: unknown } } } })
     ?.agents?.defaults?.compaction?.timeoutSeconds;
-  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
-    return Math.min(Math.floor(raw) * 1000, MAX_SAFE_TIMEOUT_MS);
-  }
-  return DEFAULT_COMPACTION_TIMEOUT_MS;
+  // Require a whole second or more: anything that floors to 0 would abort
+  // immediately and is treated as "unset".
+  const hostMs =
+    typeof raw === "number" && Number.isFinite(raw) && Math.floor(raw) >= 1
+      ? Math.min(Math.floor(raw) * 1000, MAX_SAFE_TIMEOUT_MS)
+      : DEFAULT_COMPACTION_TIMEOUT_MS;
+  return Math.floor(hostMs * PREEMPTION_MARGIN);
 }

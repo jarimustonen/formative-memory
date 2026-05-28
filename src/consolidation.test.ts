@@ -205,11 +205,16 @@ describe("runConsolidation", () => {
     expect(working.strength).toBeLessThan(consolidated.strength);
   });
 
-  it("records per-phase timings", async () => {
+  it("records per-phase timings that sum within the total", async () => {
     const result = await runConsolidation({ db });
     expect(result.timings.preMergeSyncMs).toBeGreaterThanOrEqual(0);
     expect(result.timings.mergeMs).toBeGreaterThanOrEqual(0);
     expect(result.timings.finalizeMs).toBeGreaterThanOrEqual(0);
+    const sum =
+      result.timings.preMergeSyncMs + result.timings.mergeMs + result.timings.finalizeMs;
+    // Phases run sequentially, so their sum cannot exceed the wall-clock total
+    // (small epsilon for the bookkeeping between phase boundaries).
+    expect(sum).toBeLessThanOrEqual(result.durationMs + 5);
   });
 });
 
@@ -276,6 +281,11 @@ describe("runConsolidation — abort / idempotency", () => {
     expect(result.aborted).toBe(true);
     expect(calls).toBe(1);
     expect(result.summary.merged).toBe(1);
+    // The one merge actually committed (not just counted): a consolidation-
+    // sourced memory now exists. Guards against a regression that aborts the
+    // in-flight merge transaction yet still increments the count.
+    const consolidatedRows = db.getAllMemories().filter((m) => m.source === "consolidation");
+    expect(consolidatedRows.length).toBe(1);
     // Pre-merge transaction committed: decay ran and the clock advanced past
     // the stale value. This is the idempotency guarantee — a crash here cannot
     // cause the next run to re-apply catch-up decay for the same window.
@@ -283,6 +293,74 @@ describe("runConsolidation — abort / idempotency", () => {
     const advanced = db.getState("last_consolidation_at");
     expect(advanced).not.toBeNull();
     expect(new Date(advanced!).getTime()).not.toBeNaN();
+  });
+
+  it("central invariant: rerun after a mid-merge abort applies no catch-up double-decay", async () => {
+    insertMemory("p1a", "alpha beta gamma delta epsilon", { strength: 1.0 });
+    insertMemory("p1b", "alpha beta gamma delta epsilon zeta", { strength: 1.0 });
+    insertMemory("solo", "an unrelated standalone memory", { strength: 1.0 });
+
+    // Run 1: the deadline fires while the first merge's LLM call is in flight,
+    // surfacing as a TimeoutError rejection. T1 has already committed decay +
+    // clock advance by then.
+    const deadlineProducer = async () => {
+      throw new DOMException("operation timed out", "TimeoutError");
+    };
+    const r1 = await runConsolidation({ db, mergeContentProducer: deadlineProducer });
+    expect(r1.aborted).toBe(true);
+    const soloAfterRun1 = db.getMemory("solo")!.strength;
+    expect(soloAfterRun1).toBeCloseTo(0.906, 3); // exactly one decay step
+
+    // Run 2: a normal, immediate run. Because run 1 advanced the clock inside
+    // T1, run 2 must NOT re-apply catch-up decay — only a single normal step.
+    const r2 = await runConsolidation({ db });
+    expect(r2.summary.catchUpDecayed).toBe(0);
+    expect(db.getMemory("solo")!.strength).toBeCloseTo(0.906 * 0.906, 3);
+  });
+
+  it("rethrows a non-abort merge error but keeps the DB consistent (clock advanced, GC ran)", async () => {
+    insertMemory("p1a", "alpha beta gamma delta epsilon", { strength: 1.0 });
+    insertMemory("p1b", "alpha beta gamma delta epsilon zeta", { strength: 1.0 });
+    insertMemory("solo", "an unrelated standalone memory", { strength: 1.0 });
+
+    const boom = async () => {
+      throw new Error("LLM provider exploded");
+    };
+
+    // A genuine (non-abort) merge failure must propagate — it must NOT be
+    // silently downgraded to a successful/aborted run.
+    await expect(
+      runConsolidation({ db, mergeContentProducer: boom }),
+    ).rejects.toThrow("LLM provider exploded");
+
+    // But the pre-merge transaction already committed: clock advanced, decay
+    // applied once. The next run therefore does not double-decay.
+    const clock = db.getState("last_consolidation_at");
+    expect(clock).not.toBeNull();
+    expect(db.getMemory("solo")!.strength).toBeCloseTo(0.906, 3);
+
+    const r2 = await runConsolidation({ db });
+    expect(r2.summary.catchUpDecayed).toBe(0);
+    expect(db.getMemory("solo")!.strength).toBeCloseTo(0.906 * 0.906, 3);
+  });
+
+  it("classifies a TimeoutError from the merge producer as a controlled abort (no throw)", async () => {
+    insertMemory("p1a", "alpha beta gamma delta epsilon", { strength: 1.0 });
+    insertMemory("p1b", "alpha beta gamma delta epsilon zeta", { strength: 1.0 });
+
+    // AbortSignal.timeout() rejects in-flight fetches with a TimeoutError, not
+    // an AbortError — the production deadline path. Verify isAbortError's
+    // TimeoutError branch keeps this a clean abort rather than a thrown failure.
+    const timeoutProducer = async () => {
+      throw new DOMException("operation timed out", "TimeoutError");
+    };
+
+    const result = await runConsolidation({ db, mergeContentProducer: timeoutProducer });
+    expect(result.ok).toBe(true);
+    expect(result.aborted).toBe(true);
+    expect(result.summary.merged).toBe(0);
+    // T1 still committed.
+    expect(db.getState("last_consolidation_at")).not.toBeNull();
   });
 
   it("is idempotent: a rerun after an aborted run does not double-decay", async () => {
