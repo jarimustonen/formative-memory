@@ -36,6 +36,7 @@ after `pnpm build` — no match means the import is dev-only.
 - `docs/glossary.md` — terminology reference
 - `docs/openclaw-memory-coexistence.md` — comparison and coexistence with OpenClaw built-in memory
 - `docs/v0.6/compat-audit.md` — v0.6 milestone gate: static-analysis compat audit for OpenClaw v2026.5.26 (live boot still pending)
+- `docs/v0.6/codex-applicability.md` — v0.6 decision: Codex harness path is not applicable to Sylvia/Metka (both run deepseek, no codex harness plugin)
 - `docs/integration-test-strategy.md` — integration test harness strategy + pin-bump checklist
 
 ## Conventions

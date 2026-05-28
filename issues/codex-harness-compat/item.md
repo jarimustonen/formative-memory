@@ -1,9 +1,9 @@
 ---
 created: 2026-05-27
-updated: 2026-05-27
+updated: 2026-05-28
 type: task
 assignee: jari
-status: open
+status: in-progress
 priority: normal
 epic: peculiarly-subdued-cherry
 labels:
