@@ -188,6 +188,9 @@ export async function runConsolidation(
   // its own transaction inside executeMerges, so a mid-merge abort cannot leave
   // a half-written merge.
   const mergeStart = Date.now();
+  // A non-abort merge error is deferred (not rethrown immediately) so that
+  // finalization GC still runs; it is rethrown after finalization below.
+  let pendingError: unknown;
   try {
     if (params.mergeContentProducer && !signal?.aborted) {
       const sourceMems = params.db.getMergeSources(
@@ -235,28 +238,35 @@ export async function runConsolidation(
       aborted = true;
       log.warn("consolidation: merge phase aborted; finalizing committed work");
     } else {
-      throw err;
+      // Defer rethrow so finalization GC still runs (see below).
+      pendingError = err;
     }
-  } finally {
-    timings.mergeMs = Date.now() - mergeStart;
-
-    // Transaction 2: Finalization (GC). The clock was already advanced in T1,
-    // so this is purely provenance garbage collection. It runs in `finally` so
-    // it executes after an abort AND after a rethrown non-abort merge error,
-    // preserving the pre-change guarantee that GC is never skipped. A failure
-    // here is itself swallowed: the clock is already durable, so leaking some
-    // exposures for one cycle must not mask the original merge error or break a
-    // controlled abort.
-    const finalizeStart = Date.now();
-    try {
-      summary.exposuresGc = params.db.transaction(() => provenanceGC(params.db, 30, log));
-    } catch (gcErr) {
-      log.warn(
-        `consolidation: finalization GC failed (non-fatal): ${gcErr instanceof Error ? gcErr.message : String(gcErr)}`,
-      );
-    }
-    timings.finalizeMs = Date.now() - finalizeStart;
   }
+  timings.mergeMs = Date.now() - mergeStart;
+
+  // Transaction 2: Finalization (GC). The clock was already advanced in T1, so
+  // this is purely provenance garbage collection. It always runs — after
+  // success, after a controlled abort, and even when a non-abort merge error is
+  // pending — preserving the guarantee that GC is never skipped.
+  const finalizeStart = Date.now();
+  try {
+    summary.exposuresGc = params.db.transaction(() => provenanceGC(params.db, 30, log));
+  } catch (gcErr) {
+    if (pendingError) {
+      // A merge error is already on its way up; do not let a secondary GC
+      // failure mask it. Log and let the original error propagate below.
+      log.warn(
+        `consolidation: finalization GC failed while a merge error was pending (suppressed): ${gcErr instanceof Error ? gcErr.message : String(gcErr)}`,
+      );
+    } else {
+      // No pending error: a GC failure is a genuine DB problem (disk full,
+      // corruption, lock) and must surface rather than be swallowed.
+      throw gcErr;
+    }
+  }
+  timings.finalizeMs = Date.now() - finalizeStart;
+
+  if (pendingError) throw pendingError;
 
   const s = summary;
   log.info(
