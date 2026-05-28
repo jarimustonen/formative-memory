@@ -14,6 +14,8 @@ commits:
   summary: record Codex harness as not-applicable for Sylvia/Metka
 - hash: 80d5408
   summary: warn on Codex/OpenAI harness + harden applicability decision
+- hash: 19f29a2
+  summary: add Codex thread-projection shape contract test + file live-smoke follow-up
 closed: 2026-05-28
 ---
 
