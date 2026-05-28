@@ -1,6 +1,6 @@
 ---
 created: 2026-05-27
-updated: 2026-05-27
+updated: 2026-05-28
 type: feature
 assignee: jari
 status: open
@@ -34,3 +34,9 @@ If the contract change is breaking, the plugin will not start on v2026.5.26 — 
 
 - Blocked by: openclaw-compat-audit
 - Blocks: production-rollout-v06
+
+## Comments
+
+### 2026-05-28T03:13:31Z · @claude
+
+Uusi jatkotoimi v2026.5.25:stä (release-tracker-refresh): openclaw#85704 lisäsi hostin memory-coreen silent vector-index degradation -suojan kun embedding provider on tilapäisesti poissa. Lisää scopeen: verifioi ettei pluginin oma embedding-fallback (src/standalone-embedding.ts, src/index.ts) tuota tyhjiä/epätäydellisiä embeddingejä eikä ole ristiriidassa hostin uuden fail-fast/degradation-käytöksen kanssa. Huom: plugin embeddaa omalla OpenAI/Gemini-polullaan, joten vaikutus on ehdollinen — suora vain jos plugin indeksoi hostin vektori-indeksin kautta.
