@@ -29,6 +29,28 @@ require bumping the **dev** fields, never `peerDependencies` or
 `compat.pluginApi`. Verify with `grep -l "openclaw/plugin-sdk/<subpath>" dist/*.js`
 after `pnpm build` — no match means the import is dev-only.
 
+### Two parallel embedding-provider contracts — don't confuse them
+
+The host exposes **two separate** embedding-provider APIs. This plugin
+consumes the **memory** one and must not be migrated to the other:
+
+- **Memory contract (what we use):**
+  `openclaw/plugin-sdk/memory-core-host-engine-embeddings` →
+  `MemoryEmbeddingProvider` (`embedQuery` + `embedBatch`),
+  `getMemoryEmbeddingProvider`, `listMemoryEmbeddingProviders`,
+  `MemoryEmbeddingProviderAdapter`.
+- **Generic contract (added in openclaw#84947, v2026.5.22 — NOT ours):**
+  `openclaw/plugin-sdk/embedding-providers` → `EmbeddingProvider`
+  (`embed` + `embedBatch`), registered via the `embeddingProviders`
+  plugin capability.
+
+`#84947` is **additive**: it added the generic subpath alongside the
+memory one; it did not change or deprecate the memory path, which is
+unchanged through v2026.5.26. An issue titled "adapt to the embedding
+provider contract" does **not** mean migrate to `embedding-providers` —
+verify against the actual import the plugin uses before assuming a
+breaking change.
+
 ## Documentation
 
 - `docs/architecture.md` — system architecture overview
