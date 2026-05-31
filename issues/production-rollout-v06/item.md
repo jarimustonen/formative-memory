@@ -1,6 +1,6 @@
 ---
 created: 2026-05-27
-updated: 2026-05-27
+updated: 2026-05-31
 type: chore
 assignee: jari
 status: open
@@ -11,6 +11,7 @@ labels:
 - blocked-by:openclaw-compat-audit
 - blocked-by:embedding-provider-contract
 - blocked-by:compaction-safety
+- blocked-by:fix-typecheck-regression-v06
 ---
 
 # Production rollout for Sylvia + Metka (v0.6)
