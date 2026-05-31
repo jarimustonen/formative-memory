@@ -424,7 +424,15 @@ export class MemoryManager {
           normalizedContent: row.content.trim().toLowerCase().replace(/\s+/g, " "),
         };
       })
-      .filter((s): s is typeof s & { memory: Memory } => s.memory !== null);
+      .filter((s): s is typeof s & { memory: Memory } => {
+        if (s.memory === null) {
+          this.logger?.warn(
+            "broadRecall: dropping corrupt memory row (rowToMemory returned null)",
+          );
+          return false;
+        }
+        return true;
+      });
 
     scored.sort((a, b) => b.score - a.score);
 

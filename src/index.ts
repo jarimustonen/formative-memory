@@ -1232,7 +1232,7 @@ const associativeMemoryPlugin = {
           workspaceDir: ".",
           stateDir: runtimePaths.stateDir ?? ".",
           store: (params) =>
-          ws.manager.store({ ...params, temporal_anchor: params.temporal_anchor ?? undefined }),
+            ws.manager.store({ ...params, temporal_anchor: params.temporal_anchor ?? undefined }),
           updateStrength: (id, strength) => db.updateStrength(id, strength),
           dbState: {
             get: (key) => db.getState(key),
