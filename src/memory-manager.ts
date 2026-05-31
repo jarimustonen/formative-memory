@@ -411,18 +411,20 @@ export class MemoryManager {
 
     const now = Date.now();
 
-    const scored = candidates.map((row) => {
-      const ageDays = Math.max(0, (now - new Date(row.created_at).getTime()) / (1000 * 60 * 60 * 24));
-      const recencyScore = Math.exp(-ageDays / 30);
-      const broadScore = 0.8 * row.strength + 0.2 * recencyScore;
+    const scored = candidates
+      .map((row) => {
+        const ageDays = Math.max(0, (now - new Date(row.created_at).getTime()) / (1000 * 60 * 60 * 24));
+        const recencyScore = Math.exp(-ageDays / 30);
+        const broadScore = 0.8 * row.strength + 0.2 * recencyScore;
 
-      return {
-        memory: this.rowToMemory(row),
-        score: broadScore,
-        normalizedType: row.type.trim().toLowerCase(),
-        normalizedContent: row.content.trim().toLowerCase().replace(/\s+/g, " "),
-      };
-    });
+        return {
+          memory: this.rowToMemory(row),
+          score: broadScore,
+          normalizedType: row.type.trim().toLowerCase(),
+          normalizedContent: row.content.trim().toLowerCase().replace(/\s+/g, " "),
+        };
+      })
+      .filter((s): s is typeof s & { memory: Memory } => s.memory !== null);
 
     scored.sort((a, b) => b.score - a.score);
 

@@ -1,16 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   EmbeddingCircuitBreaker,
+  type EmbeddingCircuitBreakerOptions,
   EmbeddingCircuitOpenError,
   EmbeddingTimeoutError,
 } from "./embedding-circuit-breaker.ts";
 
-function createBreaker(opts: {
-  failureThreshold?: number;
-  cooldownMs?: number;
-  timeoutMs?: number;
-  now?: () => number;
-} = {}) {
+function createBreaker(opts: EmbeddingCircuitBreakerOptions = {}) {
   return new EmbeddingCircuitBreaker(opts);
 }
 

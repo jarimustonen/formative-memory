@@ -16,6 +16,7 @@ import {
   type StoreMemoryFn,
   type WorkspaceCleanupDeps,
 } from "./migration-service.ts";
+import type { ImportSegment } from "./import-preprocess.ts";
 
 let tmpDir: string;
 
@@ -44,7 +45,7 @@ function createMockDeps(overrides?: Partial<MigrationDeps>): MigrationDeps {
       get: (key) => state.get(key) ?? null,
       set: (key, value) => state.set(key, value),
     },
-    enrich: vi.fn(async (segments) =>
+    enrich: vi.fn(async (segments: ImportSegment[]) =>
       segments.map((seg) => ({
         id: seg.id,
         type: seg.evergreen ? "fact" : "observation",
@@ -245,8 +246,8 @@ describe("runMigration", () => {
 describe("buildEnrichmentPrompt", () => {
   it("includes segment content and metadata", () => {
     const segments = [
-      { id: 0, source_file: "MEMORY.md", heading: "# Facts", heading_level: 1, date: null, evergreen: true, content: "SQLite is our database", char_count: 22 },
-      { id: 1, source_file: "memory/2026-03-15.md", heading: "# Notes", heading_level: 1, date: "2026-03-15", evergreen: false, content: "Sprint planning notes", char_count: 21 },
+      { id: 0, source_file: "MEMORY.md", heading: "# Facts", heading_level: 1, date: null, evergreen: true, content: "SQLite is our database", char_count: 22, session: false },
+      { id: 1, source_file: "memory/2026-03-15.md", heading: "# Notes", heading_level: 1, date: "2026-03-15", evergreen: false, content: "Sprint planning notes", char_count: 21, session: false },
     ];
 
     const prompt = buildEnrichmentPrompt(segments);
@@ -262,7 +263,7 @@ describe("buildEnrichmentPrompt", () => {
 
   it("includes type and temporal_state instructions", () => {
     const prompt = buildEnrichmentPrompt([
-      { id: 0, source_file: "test.md", heading: null, heading_level: null, date: null, evergreen: false, content: "Test", char_count: 4 },
+      { id: 0, source_file: "test.md", heading: null, heading_level: null, date: null, evergreen: false, content: "Test", char_count: 4, session: false },
     ]);
 
     expect(prompt).toContain("fact");

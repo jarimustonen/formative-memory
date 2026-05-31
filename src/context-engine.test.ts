@@ -1352,7 +1352,7 @@ describe("afterTurn()", () => {
     sessionId: "sess-1",
     sessionKey: "key-1",
     sessionFile: "/tmp/session.md",
-    messages,
+    messages: messages as never,
     prePromptMessageCount,
   });
 
@@ -1669,8 +1669,8 @@ describe("assemble temporal injection", () => {
     });
 
     const engine = makeEngine();
-    const result = await engine.assemble({
-      messages: [{ role: "user", content: "What are we doing today?" }],
+    const result = await engine.assemble({ sessionId: "s1",
+      messages: [{ role: "user", content: "What are we doing today?" }] as any,
       prompt: "test",
       tokenBudget: 10000,
     });
@@ -1694,8 +1694,8 @@ describe("assemble temporal injection", () => {
     });
 
     const engine = makeEngine();
-    const result = await engine.assemble({
-      messages: [{ role: "user", content: "How's it going?" }],
+    const result = await engine.assemble({ sessionId: "s1",
+      messages: [{ role: "user", content: "How's it going?" }] as any,
       prompt: "test",
       tokenBudget: 10000,
     });
@@ -1737,8 +1737,8 @@ describe("assemble temporal injection", () => {
     // Simulate: user already retrieved this memory via memory_get
     ledger.addExplicitlyOpened(memId);
 
-    const result = await engine.assemble({
-      messages: [{ role: "user", content: "What events are coming up?" }],
+    const result = await engine.assemble({ sessionId: "s1",
+      messages: [{ role: "user", content: "What events are coming up?" }] as any,
       prompt: "test",
       tokenBudget: 10000,
     });
@@ -1771,8 +1771,8 @@ describe("assemble temporal injection", () => {
     ];
 
     const engine = makeEngine(semanticResults);
-    const result = await engine.assemble({
-      messages: [{ role: "user", content: "What events?" }],
+    const result = await engine.assemble({ sessionId: "s1",
+      messages: [{ role: "user", content: "What events?" }] as any,
       prompt: "test",
       tokenBudget: 10000,
     });
@@ -2131,7 +2131,7 @@ describe("afterTurn() auto-capture", () => {
     sessionId: "sess-1",
     sessionKey: "key-1",
     sessionFile: "/tmp/session.md",
-    messages,
+    messages: messages as never,
     prePromptMessageCount,
   });
 
@@ -2252,7 +2252,7 @@ describe("dispose() lifecycle coordination", () => {
     sessionId: "sess-1",
     sessionKey: "key-1",
     sessionFile: "/tmp/session.md",
-    messages,
+    messages: messages as never,
     prePromptMessageCount,
   });
 

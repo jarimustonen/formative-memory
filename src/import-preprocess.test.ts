@@ -1290,7 +1290,6 @@ describe("runMigration with sessionsDir", () => {
     const state = new Map<string, string>();
     let nextId = 0;
     return {
-      stateDir: "",  // overridden per test
       dbState: {
         get: (k: string) => state.get(k) ?? null,
         set: (k: string, v: string) => state.set(k, v),

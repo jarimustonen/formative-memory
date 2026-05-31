@@ -144,7 +144,7 @@ async function openAiEmbed(
   }
 
   // Expected shape: { data: [{ embedding: number[], index: number }, ...] }
-  const data = await response.json();
+  const data = (await response.json()) as { data?: unknown } | null;
   if (!data || !Array.isArray(data.data)) {
     throw new Error(
       `OpenAI Embeddings API returned invalid response: missing "data" array`,
@@ -197,7 +197,7 @@ const GEMINI_BATCH_LIMIT = 100;
  * Gemini auth goes in the `x-goog-api-key` header, not the URL query string.
  * Keys in URLs leak into proxy logs, APM traces, and error reports.
  */
-function geminiHeaders(apiKey: string): HeadersInit {
+function geminiHeaders(apiKey: string): Record<string, string> {
   return {
     "Content-Type": "application/json",
     "x-goog-api-key": apiKey,
@@ -242,7 +242,7 @@ async function geminiEmbedSingle(
   }
 
   // Expected shape: { embedding: { values: number[] } }
-  const data = await response.json();
+  const data = (await response.json()) as { embedding?: unknown } | null;
   if (!data || !data.embedding || typeof data.embedding !== "object") {
     throw new Error(
       `Gemini Embeddings API returned invalid response: missing "embedding" object`,
@@ -285,7 +285,7 @@ async function geminiEmbedBatchChunk(
   }
 
   // Expected shape: { embeddings: [{ values: number[] }, ...] }
-  const data = await response.json();
+  const data = (await response.json()) as { embeddings?: unknown } | null;
   if (!data || !Array.isArray(data.embeddings)) {
     throw new Error(
       `Gemini Embeddings API returned invalid response: missing "embeddings" array`,

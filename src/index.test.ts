@@ -23,7 +23,11 @@ const mockCreate = vi.fn(async () => ({
   },
 }));
 
-const mockGetProvider = vi.fn(() => ({
+const mockGetProvider = vi.fn((_id?: string): {
+  id: string;
+  defaultModel: string;
+  create: typeof mockCreate;
+} | undefined => ({
   id: "openai",
   defaultModel: "text-embedding-3-small",
   create: mockCreate,
@@ -1067,8 +1071,8 @@ describe("embedding identity persistence", () => {
       storeTool.execute("call-2", { content: "test2", type: "fact" }),
     ).rejects.toThrow();
 
-    const matches = api.logger.warn.mock.calls.filter(([msg]: [string]) =>
-      PINNED_ORPHAN_RE.test(String(msg)),
+    const matches = api.logger.warn.mock.calls.filter((call: unknown[]) =>
+      PINNED_ORPHAN_RE.test(String(call[0])),
     );
     expect(matches).toHaveLength(1);
   });

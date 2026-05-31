@@ -98,10 +98,10 @@ async function callAnthropic(
     throw new Error(`Anthropic API error ${response.status}: ${body.slice(0, 200)}`);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as { content?: { type?: string; text?: string }[] };
   const text = data.content
-    ?.filter((b: any) => b.type === "text")
-    ?.map((b: any) => b.text)
+    ?.filter((b) => b.type === "text")
+    ?.map((b) => b.text)
     ?.join("") ?? "";
 
   if (!text) {
@@ -148,7 +148,9 @@ async function callOpenAi(
     throw new Error(`OpenAI API error ${response.status}: ${body.slice(0, 200)}`);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as {
+    choices?: { message?: { content?: string } }[];
+  };
   const text = data.choices?.[0]?.message?.content ?? "";
 
   if (!text) {

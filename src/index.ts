@@ -14,11 +14,6 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { Type } from "@sinclair/typebox";
 import type { AnyAgentTool, OpenClawPluginApi } from "openclaw/plugin-sdk";
-import type {
-  PluginHookAgentContext,
-  PluginHookBeforeAgentReplyEvent,
-  PluginHookBeforeAgentReplyResult,
-} from "openclaw/plugin-sdk/types";
 import {
   getMemoryEmbeddingProvider,
   listMemoryEmbeddingProviders,
@@ -718,7 +713,8 @@ function runStartupTasks(
       const migrationResult = await runMigration({
         workspaceDir,
         stateDir: initDeps.stateDir ?? workspaceDir,
-        store: (params) => ws.manager.store(params),
+        store: (params) =>
+          ws.manager.store({ ...params, temporal_anchor: params.temporal_anchor ?? undefined }),
         updateStrength: (id, strength) => ws.manager.getDatabase().updateStrength(id, strength),
         dbState,
         enrich: enrichFn,
@@ -783,13 +779,20 @@ function createMemoryTools(
       ),
     }),
     async execute(_toolCallId, params) {
+      const p = params as {
+        content: string;
+        type: string;
+        temporal_state?: "future" | "present" | "past" | "none";
+        temporal_anchor?: string;
+        context_ids?: string[];
+      };
       const memory = await getManager().store({
-        content: params.content,
-        type: params.type,
+        content: p.content,
+        type: p.type,
         source: "agent_tool",
-        temporal_state: params.temporal_state,
-        temporal_anchor: params.temporal_anchor,
-        context_ids: params.context_ids,
+        temporal_state: p.temporal_state,
+        temporal_anchor: p.temporal_anchor,
+        context_ids: p.context_ids,
       });
       ledger?.addStoredThisTurn(memory.id);
       return jsonResult({
@@ -812,9 +815,10 @@ function createMemoryTools(
       limit: Type.Optional(Type.Number({ description: "Max results to return (default: 5)" })),
     }),
     async execute(_toolCallId, params) {
-      const results = await getManager().search(params.query, params.limit);
+      const p = params as { query: string; limit?: number };
+      const results = await getManager().search(p.query, p.limit);
       ledger?.addSearchResults(
-        results.map((r) => ({ id: r.memory.id, score: r.score, query: params.query })),
+        results.map((r) => ({ id: r.memory.id, score: r.score, query: p.query })),
       );
       return jsonResult(
         results.map((r) => ({
@@ -839,9 +843,10 @@ function createMemoryTools(
       id: Type.String({ description: "Memory ID (full SHA-256 hash or 8-char prefix)" }),
     }),
     async execute(_toolCallId, params) {
-      const memory = getManager().getMemory(params.id);
+      const p = params as { id: string };
+      const memory = getManager().getMemory(p.id);
       if (!memory) {
-        return jsonResult({ error: "Memory not found", id: params.id });
+        return jsonResult({ error: "Memory not found", id: p.id });
       }
       ledger?.addExplicitlyOpened(memory.id);
       return jsonResult({
@@ -871,8 +876,9 @@ function createMemoryTools(
       ),
     }),
     async execute(_toolCallId, params) {
-      appendFeedbackEvent(getLogPath(), { [params.memory_id]: params.rating }, params.comment);
-      return jsonResult({ ok: true, memory_id: params.memory_id, rating: params.rating });
+      const p = params as { memory_id: string; rating: number; comment?: string };
+      appendFeedbackEvent(getLogPath(), { [p.memory_id]: p.rating }, p.comment);
+      return jsonResult({ ok: true, memory_id: p.memory_id, rating: p.rating });
     },
   };
 
@@ -887,7 +893,8 @@ function createMemoryTools(
       ),
     }),
     async execute(_toolCallId, params) {
-      const limit = Math.min(Math.max(1, params.limit ?? 50), 200);
+      const p = params as { limit?: number };
+      const limit = Math.min(Math.max(1, p.limit ?? 50), 200);
       const results = getManager().broadRecall(limit);
       ledger?.addSearchResults(
         results.map((r) => ({ id: r.memory.id, score: r.score, query: "__browse__" })),
@@ -1224,7 +1231,8 @@ const associativeMemoryPlugin = {
         const result = await runMigration({
           workspaceDir: ".",
           stateDir: runtimePaths.stateDir ?? ".",
-          store: (params) => ws.manager.store(params),
+          store: (params) =>
+          ws.manager.store({ ...params, temporal_anchor: params.temporal_anchor ?? undefined }),
           updateStrength: (id, strength) => db.updateStrength(id, strength),
           dbState: {
             get: (key) => db.getState(key),
@@ -1356,10 +1364,7 @@ const associativeMemoryPlugin = {
     // Handle cron-triggered consolidation and temporal transitions via before_agent_reply hook.
     // When cron fires, OpenClaw sends a systemEvent with our trigger text.
     // We intercept it, run the appropriate operation, and return handled=true to skip the LLM.
-    api.on("before_agent_reply", async (
-      event: PluginHookBeforeAgentReplyEvent,
-      ctx: PluginHookAgentContext,
-    ): Promise<PluginHookBeforeAgentReplyResult | void> => {
+    api.on("before_agent_reply", async (event, ctx) => {
       if (!warnedCodexHarness && ctx?.modelProviderId
         && CODEX_HARNESS_PROVIDER_IDS.has(ctx.modelProviderId.trim().toLowerCase())) {
         warnedCodexHarness = true;
