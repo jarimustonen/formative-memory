@@ -3,12 +3,18 @@ created: 2026-05-31
 updated: 2026-05-31
 type: bug
 assignee: jari
-status: open
+status: fixed
 priority: high
 epic: peculiarly-subdued-cherry
 labels:
 - v0.6
 - blocks:production-rollout-v06
+commits:
+- hash: 31b48ee
+  summary: restore green pnpm tsgo (89 errors → 0)
+- hash: 1f7e4b9
+  summary: warn on dropped corrupt rows; fix indentation
+closed: 2026-05-31
 ---
 
 # Fix pnpm tsgo regression blocking v0.6 rollout
