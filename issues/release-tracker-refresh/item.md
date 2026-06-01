@@ -31,7 +31,7 @@ The OpenClaw release-impact tracker in homebase/dev-support/formative-memory/ope
 - [ ] Reset the 'Tulossa olevat' section to the current beta/alpha frontier
 - [ ] Add any new high-priority follow-up items to the Avoimet toimenpiteet section
 
-## Notes
+## Comments
 
 - This is a homebase (private repo) edit, not formative-memory.
 - Can be done at any point in the v0.6 cycle; no dependencies.

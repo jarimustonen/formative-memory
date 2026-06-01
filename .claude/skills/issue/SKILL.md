@@ -24,9 +24,38 @@ terminal users only. All examples below already include `--json`.
 when a command fails — the error message names the offending value and
 the valid alternatives.
 
+### `--json` output contract
+
+Every command follows one contract so you can consume any of them the
+same way:
+
+- **Success (exit 0)** → a single JSON value on **stdout**. Read commands
+  (`show`, `ls`, `search`) print the issue (object) or issues (array);
+  action commands (`new`, `update`, `close`, `note`, `apply`, …) print a
+  result object describing what changed.
+- **Error (exit ≠ 0, nothing produced)** → a single object on
+  **stderr**: `{"error":{"code":"<stable-kebab-code>","message":"…"}}`,
+  sometimes with extra keys inside `error` (e.g. `matches` for a
+  duplicate precheck). stdout is empty. This covers validation errors,
+  not-found, conflicts, and even bad flags (`code:"usage-error"`).
+- **Partial success (exit ≠ 0, work landed)** → the command still prints
+  its normal **result object on stdout** (e.g. `import` with
+  `created`/`failed` counts), not the error envelope.
+- **Exit codes**: `0` success · `2` refused-but-actionable (duplicate
+  precheck strong match → error envelope on stderr; partial import where
+  some records landed → result object on stdout) · `1` everything else
+  (validation error, not-found, bad flag, conflict). **Branch on the
+  exit code first**, then decide whether to read stdout or stderr.
+- **Shared field vocabulary** (same key, same meaning everywhere):
+  `slug`, `title`, `version` (optimistic-concurrency token — pass back as
+  `--expected-version`), `dir` (the issue's directory), `path` (a single
+  file), `dry_run` (bool), `diff` (unified-diff string), `warnings`
+  (string array). `open` uses `is_dir` (bool: was `--dir` requested) so it
+  never collides with the `dir` directory field.
+
 ## Install or upgrade `issuectl`
 
-This skill was installed for `issuectl 0.5.2`. On the
+This skill was installed for `issuectl 0.6.1`. On the
 first invocation in a session, run `issuectl --version` and compare:
 
 - **Missing**: install one of:
@@ -34,12 +63,20 @@ first invocation in a session, run `issuectl --version` and compare:
   - **Cargo** (any platform with a Rust toolchain): `cargo install issuectl`
   - **Shell installer** (no toolchain):
     `curl -LsSf https://github.com/jarimustonen/issuectl/releases/latest/download/issuectl-installer.sh | sh`
-- **Older than `0.5.2`**: tell the user the skill expects
-  `0.5.2` and suggest upgrading via the same channel
+- **Older than `0.6.1`**: tell the user the skill expects
+  `0.6.1` and suggest upgrading via the same channel
   they originally used (`brew upgrade jarimustonen/issuectl/issuectl`,
   `cargo install issuectl --force`, or re-run the shell installer).
   Stop and wait — schema/CLI surface may have changed.
-- **Equal or newer**: proceed normally.
+- **Newer than `0.6.1`**: the installed binary is ahead
+  of what this skill was written for. Tell the user to refresh the
+  skill so the instructions match the CLI surface they actually have:
+  `issuectl skill install --force` (Claude Code; add `--agent codex`
+  for Codex or `--agent all` for both). Then run `issuectl doctor`
+  (or `issuectl doctor --fix`) — a newer binary often ships schema
+  rules or migrations the repo hasn't picked up yet. Continue with
+  the task once both are done.
+- **Equal**: proceed normally.
 
 ## Identifiers
 
@@ -97,6 +134,12 @@ Use the CLI rather than greppa hakemistoa. The CLI knows the frontmatter schema.
 - Search (same query syntax; bareword shorthand): `issuectl --json search KEYWORD [--all]`
   - Also: `issuectl --json search "deadlock text:flock"`
 - Stats: `issuectl --json stats`
+- Find likely duplicates (local heuristics — title/label/body-token overlap, no remote AI):
+  - All open pairs: `issuectl --json duplicates` (alias `dups`)
+  - Against one issue: `issuectl --json duplicates <slug>`
+  - `--threshold 0.0..1.0` tunes sensitivity (default `0.30`); `--all` includes closed.
+  - JSON (all-pairs): `[{a_slug,a_title,b_slug,b_title,score,title_overlap,body_overlap,label_overlap}]`, highest score first.
+  - JSON (single `<slug>`): `[{slug,title,score,title_overlap,body_overlap,label_overlap}]`.
 
 **Default scope**: `ls` (without a positional query) and `search` cover open
 issues only. Add `--all` when the user asks for "all issues", "closed
@@ -119,8 +162,8 @@ Output shape:
 
 ```json
 { "slug": "extremely-quiet-otter",
-  "final_dir": "/abs/path/issues/closed/extremely-quiet-otter",
-  "moved_to_closed": true }
+  "dir": "/abs/path/issues/closed/extremely-quiet-otter",
+  "moved_to_closed": true, "version": "sha256:..." }
 ```
 
 **Closing statuses** (any of these triggers move to `closed/`):
@@ -178,8 +221,8 @@ the plan; `--no-branch-fallback` disables the implicit
 Output shape:
 
 ```json
-{ "slug": "extremely-quiet-otter", "final_dir": "/abs/path/...",
-  "moved_to_closed": false, "moved_to_open": false }
+{ "slug": "extremely-quiet-otter", "dir": "/abs/path/...",
+  "version": "sha256:...", "moved_to_closed": false, "moved_to_open": false }
 ```
 
 **Adding the issue to an epic**: also update the parent epic's `## Issues` list
@@ -272,7 +315,7 @@ Output shape:
 
 ```json
 { "slug": "extremely-quiet-otter", "version": "sha256:...",
-  "issue_dir": "/abs/path/issues/extremely-quiet-otter" }
+  "dir": "/abs/path/issues/extremely-quiet-otter" }
 ```
 
 ### Action: Create
@@ -299,10 +342,23 @@ suggest creating an epic instead.
 
 #### 2. Create with the CLI
 
+**Prefer a descriptive slug.** Derive a short, human-readable 2-3 word
+kebab-case slug from the title and pass it via `--slug` (e.g. "Login
+redirect loops on safari" → `--slug login-redirect-loops`). Pick the words
+that make the issue recognizable at a glance; drop filler. When no obvious
+short slug exists (vague title, mostly stopwords, or fewer than two
+meaningful words remain), **omit `--slug`** and let the CLI generate a
+random `intensifier-adjective-noun` slug. Never put sensitive data
+(customer names, emails, secrets) in the slug — it lands in the directory
+name and git history; omit `--slug` for a random one instead. If `--slug`
+collides with an existing issue, the CLI errors — retry with a different
+descriptive slug or omit it for a random one.
+
 ```
 issuectl --json new \
     --type bug \
     --title "Login redirect loops on safari" \
+    --slug login-redirect-loops \
     --reporter alice \
     --assignee bob \
     --priority normal \
@@ -326,12 +382,12 @@ Output shape:
 ```
 
 The CLI:
-- Generates a random `intensifier-adjective-noun` slug automatically
+- Uses `--slug <kebab>` when given (validated: ≥2 lowercase ASCII kebab segments)
+- Falls back to a random `intensifier-adjective-noun` slug when `--slug` is omitted
 - Writes `issues/open/<slug>/item.md` with the right frontmatter
 - Returns the slug and path in `--json` (parse `.slug`)
-- Optionally accepts `--slug <kebab>` to override the auto-generated value
 
-Other useful flags: `--epic <slug>`, `--label X` (repeatable), `--related "@<slug>"` (repeatable), `--field key=value` (repeatable; for custom frontmatter fields declared in `issues/.schema.yaml`, e.g. `--field team=payments`).
+Other useful flags: `--epic <slug>`, `--label X` (repeatable), `--related "@<slug>"` (repeatable), `--field key=value` (repeatable; for custom frontmatter fields declared in `issues/.schema.yaml`, e.g. `--field team=payments`), `--check-duplicates` (refuse to create and exit 2 — printing the shared error envelope `{"error":{"code":"duplicate-precheck","message":...,"matches":[...]}}` on stderr — when a strong duplicate already exists; re-run without the flag to create anyway).
 
 #### 3. Flesh out the body
 
@@ -427,7 +483,7 @@ On `--fix`, the JSON envelope carries an `apply_outcome` object with a
 
 - **Today's date** is set automatically by the CLI for `created`/`updated`
 - Write issue content in English; Finnish text is fine in the body
-- Slugs are random `intensifier-adjective-noun`; override via `--slug` only when there's a strong reason
+- Prefer a descriptive 2-3 word `--slug` derived from the title (see Create → step 2); fall back to the random `intensifier-adjective-noun` slug only when no obvious short slug exists
 - Default priority is `normal`; default status is `open`
 - There is no default type — always pass `--type`
 - All images must be AVIF — convert PNG/JPG/WebP first
