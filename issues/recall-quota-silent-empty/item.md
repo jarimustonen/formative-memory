@@ -7,6 +7,8 @@ priority: normal
 commits:
 - hash: 1da1611
   summary: 'fix(recall): BM25 fallback on any embedding error + degraded-mode notice'
+- hash: 8c5c9d5
+  summary: 'fix(recall): apply review fixes — degraded signal owned by manager, notice re-applied freshly'
 ---
 
 # Recall fails silently when embedding provider errors (quota exhausted)
