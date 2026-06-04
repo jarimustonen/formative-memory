@@ -42,35 +42,6 @@ describe("EmbeddingCircuitBreaker", () => {
     });
   });
 
-  describe("hasRecentFailure", () => {
-    it("returns false when no failures have occurred", () => {
-      const breaker = createBreaker();
-      expect(breaker.hasRecentFailure(60_000)).toBe(false);
-    });
-
-    it("returns true immediately after a failure, before the circuit opens", async () => {
-      let now = 1_000;
-      const breaker = createBreaker({ failureThreshold: 2, now: () => now });
-      await expect(breaker.call(() => Promise.reject(new Error("quota")))).rejects.toThrow();
-      expect(breaker.getState()).toBe("CLOSED");
-      expect(breaker.hasRecentFailure(60_000)).toBe(true);
-    });
-
-    it("expires after the window", async () => {
-      let now = 1_000;
-      const breaker = createBreaker({ failureThreshold: 5, now: () => now });
-      await expect(breaker.call(() => Promise.reject(new Error("quota")))).rejects.toThrow();
-      now += 60_001;
-      expect(breaker.hasRecentFailure(60_000)).toBe(false);
-    });
-
-    it("resets to false after a successful call clears the failure count", async () => {
-      const breaker = createBreaker({ failureThreshold: 5 });
-      await expect(breaker.call(() => Promise.reject(new Error("quota")))).rejects.toThrow();
-      await breaker.call(() => Promise.resolve([1]));
-      expect(breaker.hasRecentFailure(60_000)).toBe(false);
-    });
-  });
 
   describe("CLOSED state", () => {
     it("passes through successful calls", async () => {

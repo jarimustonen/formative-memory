@@ -816,12 +816,22 @@ function createMemoryTools(
     }),
     async execute(_toolCallId, params) {
       const p = params as { query: string; limit?: number };
-      const results = await getManager().search(p.query, p.limit);
+      const manager = getManager();
+      const results = await manager.search(p.query, p.limit);
+      // Surface whether the search ran in degraded BM25-only mode so the
+      // agent does not interpret a short keyword-only hit list as evidence
+      // that no semantic matches exist. The flag is checked after search()
+      // returns because search() sets lastDegradedAt before returning.
+      const degraded = manager.wasRecentlyDegraded(60_000);
       ledger?.addSearchResults(
         results.map((r) => ({ id: r.memory.id, score: r.score, query: p.query })),
       );
-      return jsonResult(
-        results.map((r) => ({
+      return jsonResult({
+        mode: degraded ? "bm25-only" : "hybrid",
+        ...(degraded
+          ? { warning: "Semantic search unavailable — results are keyword-only and may miss semantically relevant memories." }
+          : {}),
+        results: results.map((r) => ({
           id: r.memory.id,
           id_short: r.memory.id.slice(0, 8),
           type: r.memory.type,
@@ -831,7 +841,7 @@ function createMemoryTools(
           temporal_state: r.memory.temporal_state,
           created_at: r.memory.created_at,
         })),
-      );
+      });
     },
   };
 
@@ -1126,13 +1136,15 @@ const associativeMemoryPlugin = {
       const ws = () => getWorkspace(wsDir);
       return createAssociativeMemoryContextEngine({
         getManager: () => ws().manager,
-        // Surface the keyword-only-mode notice both when the circuit is OPEN
-        // and when there has been a very recent embedding failure — otherwise
-        // the first quota/auth error (which happens before the breaker trips)
-        // produces a silent empty recall.
+        // Surface the keyword-only-mode notice both when the circuit is
+        // OPEN (no embedding calls being made) and when search() has just
+        // fallen back to BM25 due to an embedding error — the latter case
+        // happens before the failureThreshold trips the circuit, so the
+        // very first quota/auth error would otherwise silently degrade
+        // recall without any notice to the agent.
         isBm25Only: () => {
-          const cb = ws().circuitBreaker;
-          return cb.isBm25Only() || cb.hasRecentFailure(60_000);
+          const w = ws();
+          return w.circuitBreaker.isBm25Only() || w.manager.wasRecentlyDegraded(60_000);
         },
         logger: log,
         ledger,

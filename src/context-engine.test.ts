@@ -478,32 +478,24 @@ describe("transcriptFingerprint", () => {
 describe("buildCacheKey", () => {
   it("includes all dimensions", () => {
     const messages = [{ role: "user", content: "hello" }];
-    const key = buildCacheKey(messages, "high", false, 3);
+    const key = buildCacheKey(messages, "high", 3);
     expect(key.fingerprint).toHaveLength(64);
     expect(key.messageCount).toBe(1);
     expect(key.budgetClass).toBe("high");
-    expect(key.bm25Only).toBe(false);
     expect(key.ledgerVersion).toBe(0);
   });
 
   it("differs when budget class changes", () => {
     const messages = [{ role: "user", content: "hello" }];
-    const k1 = buildCacheKey(messages, "high", false, 3);
-    const k2 = buildCacheKey(messages, "medium", false, 3);
+    const k1 = buildCacheKey(messages, "high", 3);
+    const k2 = buildCacheKey(messages, "medium", 3);
     expect(k1.budgetClass).not.toBe(k2.budgetClass);
-  });
-
-  it("differs when bm25Only changes", () => {
-    const messages = [{ role: "user", content: "hello" }];
-    const k1 = buildCacheKey(messages, "high", false, 3);
-    const k2 = buildCacheKey(messages, "high", true, 3);
-    expect(k1.bm25Only).not.toBe(k2.bm25Only);
   });
 
   it("differs when ledgerVersion changes", () => {
     const messages = [{ role: "user", content: "hello" }];
-    const k1 = buildCacheKey(messages, "high", false, 3, 0);
-    const k2 = buildCacheKey(messages, "high", false, 3, 1);
+    const k1 = buildCacheKey(messages, "high", 3, 0);
+    const k2 = buildCacheKey(messages, "high", 3, 1);
     expect(k1.ledgerVersion).not.toBe(k2.ledgerVersion);
   });
 });
@@ -656,7 +648,10 @@ describe("AssociativeMemoryContextEngine assemble()", () => {
       prompt: "hello",
     });
 
-    expect(result.systemPromptAddition).toBeUndefined();
+    // Recall errors must NOT silently empty the prompt addition — the
+    // agent would then confidently answer as if no memory exists. A
+    // visible notice tells the model recall failed.
+    expect(result.systemPromptAddition).toContain("Memory recall encountered an internal error");
     expect(result.messages).toHaveLength(1);
   });
 
@@ -897,7 +892,12 @@ describe("AssociativeMemoryContextEngine cache", () => {
     expect(manager.recall).toHaveBeenCalledTimes(1);
   });
 
-  it("invalidates cache when circuit breaker state changes", async () => {
+  it("re-applies degraded notice freshly on each call without re-running recall", async () => {
+    // Degraded-mode notice is dynamic — it must surface immediately when
+    // the signal flips on, AND disappear immediately when it flips off,
+    // without invalidating the cached recall (which is keyed on transcript
+    // state, not health). This protects the prompt-prefix cache at the
+    // provider from flapping on transient failures.
     let bm25Only = false;
     const manager = stubManager([makeResult()]);
     const engine = createEngine(manager, { isBm25Only: () => bm25Only });
@@ -906,11 +906,19 @@ describe("AssociativeMemoryContextEngine cache", () => {
       messages: [{ role: "user", content: "hello" }] as any,
     };
 
-    await engine.assemble(params);
-    bm25Only = true;
-    await engine.assemble(params);
+    const r1 = await engine.assemble(params);
+    expect(r1.systemPromptAddition).not.toContain("keyword-only mode");
 
-    expect(manager.recall).toHaveBeenCalledTimes(2);
+    bm25Only = true;
+    const r2 = await engine.assemble(params);
+    expect(r2.systemPromptAddition).toContain("keyword-only mode");
+
+    bm25Only = false;
+    const r3 = await engine.assemble(params);
+    expect(r3.systemPromptAddition).not.toContain("keyword-only mode");
+
+    // Cache served the recall result every time after the first call.
+    expect(manager.recall).toHaveBeenCalledTimes(1);
   });
 
   it("resets cache when message count decreases (compaction)", async () => {

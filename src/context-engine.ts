@@ -248,19 +248,24 @@ export type AssembleCacheKey = {
   fingerprint: string;
   messageCount: number;
   budgetClass: BudgetClass;
-  bm25Only: boolean;
   ledgerVersion: number;
 };
 
 export type AssembleCacheEntry = {
   key: AssembleCacheKey;
-  systemPromptAddition: string | undefined;
+  /**
+   * The cached system-prompt addition WITHOUT the dynamic degraded-mode
+   * notice. The notice is re-applied on every assemble() call (cache hit
+   * or miss) using the current degraded signal, so a transient embedding
+   * failure can not "stick" to a cached entry computed under healthy
+   * conditions, and the cache does not thrash when the signal flips.
+   */
+  systemPromptAdditionBase: string | undefined;
 };
 
 export function buildCacheKey(
   messages: readonly unknown[],
   budgetClass: BudgetClass,
-  bm25Only: boolean,
   n: number,
   ledgerVersion: number = 0,
 ): AssembleCacheKey {
@@ -268,7 +273,6 @@ export function buildCacheKey(
     fingerprint: transcriptFingerprint(messages, n),
     messageCount: messages.length,
     budgetClass,
-    bm25Only,
     ledgerVersion,
   };
 }
@@ -278,9 +282,19 @@ function cacheKeysMatch(a: AssembleCacheKey, b: AssembleCacheKey): boolean {
     a.fingerprint === b.fingerprint &&
     a.messageCount === b.messageCount &&
     a.budgetClass === b.budgetClass &&
-    a.bm25Only === b.bm25Only &&
     a.ledgerVersion === b.ledgerVersion
   );
+}
+
+const BM25_NOTICE =
+  "\n\n(Note: Memory recall is operating in keyword-only mode — semantic search temporarily unavailable.)";
+
+const RECALL_FAILED_NOTICE =
+  "\n\n(Note: Memory recall encountered an internal error and could not run — proceeding without recalled context.)";
+
+function applyBm25Notice(base: string | undefined, degraded: boolean): string | undefined {
+  if (!degraded) return base;
+  return (base ?? "") + BM25_NOTICE;
 }
 
 // -- Engine options --
@@ -388,9 +402,8 @@ export function createAssociativeMemoryContextEngine(
       }
       prevUserTurnKey = currentTurnKey;
 
-      const bm25Only = options.isBm25Only?.() ?? false;
       const ledgerVersion = options.ledger?.version ?? 0;
-      const cacheKey = buildCacheKey(params.messages, budgetClass, bm25Only, fpN, ledgerVersion);
+      const cacheKey = buildCacheKey(params.messages, budgetClass, fpN, ledgerVersion);
 
       // Developer logging: track N=1 vs configured-N fingerprint changes
       // Only computed when debug logger is present to avoid unnecessary hashing.
@@ -416,10 +429,15 @@ export function createAssociativeMemoryContextEngine(
           availableTools: params.availableTools?.size ?? 0,
           citationsMode: params.citationsMode ?? "unset",
         });
+        // Re-apply the degraded-mode notice freshly — it is intentionally
+        // NOT cached, so a transient embedding failure between turns can
+        // surface immediately and a recovered call does not leave a stale
+        // notice on the cached entry.
+        const degraded = options.isBm25Only?.() ?? false;
         return {
           messages: params.messages,
           estimatedTokens: 0,
-          systemPromptAddition: cachedEntry.systemPromptAddition,
+          systemPromptAddition: applyBm25Notice(cachedEntry.systemPromptAdditionBase, degraded),
         };
       }
 
@@ -436,18 +454,31 @@ export function createAssociativeMemoryContextEngine(
 
       const query = extractLastUserMessage(params.messages) ?? params.prompt ?? null;
       if (!query) {
-        cachedEntry = { key: cacheKey, systemPromptAddition: undefined };
+        cachedEntry = { key: cacheKey, systemPromptAdditionBase: undefined };
         return { messages: params.messages, estimatedTokens: 0 };
       }
 
+      // Resolve the manager OUTSIDE the recall try/catch: failures here
+      // (workspace conflicts, missing config) are host-registration bugs,
+      // not runtime recall failures, and must surface loudly rather than
+      // being papered over with a degraded-mode notice.
+      const manager = getManager();
+      const limit = recallLimitForBudget(budgetClass, activeMemoryEnabled);
       let results: SearchResult[];
       try {
-        const manager = getManager();
-        const limit = recallLimitForBudget(budgetClass, activeMemoryEnabled);
         results = await manager.recall(query, limit);
       } catch (error) {
+        // Recall failed entirely (e.g. SQLite lock, FTS error, internal bug).
+        // Do NOT silently return an empty addition — the agent would then
+        // answer confidently as if no memory exists, producing the same
+        // false-negative pattern this PR is fixing on the embedding path.
+        // Inject a clear notice so the model knows recall is broken.
         options.logger?.warn("Memory recall failed during assemble()", error);
-        return { messages: params.messages, estimatedTokens: 0 };
+        return {
+          messages: params.messages,
+          estimatedTokens: 0,
+          systemPromptAddition: RECALL_FAILED_NOTICE,
+        };
       }
 
       // Dedup: remove memories already visible in transcript via tool calls
@@ -502,19 +533,29 @@ export function createAssociativeMemoryContextEngine(
 
       // Format unified memory context (recalled + temporal in one block)
       const memoryBlock = formatMemoryContext(results, temporalMemories, budgetClass);
+      // Evaluate degraded state AFTER recall — search() sets the signal
+      // synchronously when it falls back, so this catches the very first
+      // quota/auth error in the same turn it occurred.
+      const degraded = options.isBm25Only?.() ?? false;
 
       if (!memoryBlock) {
-        cachedEntry = { key: cacheKey, systemPromptAddition: undefined };
-        return { messages: params.messages, estimatedTokens: 0 };
+        // No memory block to inject, but the recall path may still have
+        // been degraded — surface the notice anyway so the agent doesn't
+        // confidently answer "no memory exists" when semantic recall
+        // simply could not run.
+        cachedEntry = { key: cacheKey, systemPromptAdditionBase: undefined };
+        return {
+          messages: params.messages,
+          estimatedTokens: 0,
+          systemPromptAddition: degraded ? BM25_NOTICE : undefined,
+        };
       }
 
-      const bm25Notice = bm25Only
-        ? "\n\n(Note: Memory recall is operating in keyword-only mode — semantic search temporarily unavailable.)"
-        : "";
-
       const sleepDebtNotice = checkSleepDebt(options.getDb);
-      const systemPromptAddition = memoryBlock + bm25Notice + sleepDebtNotice;
-      cachedEntry = { key: cacheKey, systemPromptAddition };
+      // Cache the base WITHOUT the dynamic bm25 notice — apply it freshly
+      // on each return so the cache survives transient state flips.
+      const systemPromptAdditionBase = memoryBlock + sleepDebtNotice;
+      cachedEntry = { key: cacheKey, systemPromptAdditionBase };
 
       const injected = results.length + temporalMemories.length;
       if (injected > 0) {
@@ -526,7 +567,7 @@ export function createAssociativeMemoryContextEngine(
       return {
         messages: params.messages,
         estimatedTokens: 0,
-        systemPromptAddition,
+        systemPromptAddition: applyBm25Notice(systemPromptAdditionBase, degraded),
       };
     },
 

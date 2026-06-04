@@ -44,6 +44,15 @@ export class MemoryManager {
   private embedder: EmbeddingProvider;
   private logger?: Logger;
   private logQueries: boolean;
+  /**
+   * Wall-clock timestamp (ms) of the last search() that had to fall back
+   * to BM25 because embedQuery() threw. Set only by search() itself —
+   * never reset by an intervening successful call. Drives the
+   * "keyword-only mode" notice in context-engine and the `mode` field
+   * surfaced by the memory_search tool, so an isolated probe success
+   * doesn't suppress the warning the user actually needs.
+   */
+  private lastDegradedAt: number | null = null;
 
   constructor(memoryDir: string, embedder: EmbeddingProvider, logger?: Logger, logQueries = false) {
     this.memoryDir = memoryDir;
@@ -146,6 +155,7 @@ export class MemoryManager {
     try {
       queryEmbedding = await this.embedder.embedQuery(query);
     } catch (error) {
+      this.lastDegradedAt = Date.now();
       if (error instanceof EmbeddingCircuitOpenError) {
         this.logger?.debug("search: semantic unavailable reason=circuit-open, falling back to BM25");
       } else if (error instanceof EmbeddingTimeoutError) {
@@ -499,6 +509,19 @@ export class MemoryManager {
       })
       .map((row) => this.rowToMemory(row))
       .filter((m): m is Memory => m !== null);
+  }
+
+  // -- Degraded-mode signal --
+
+  /**
+   * True when search() has fallen back to BM25 due to an embedding error
+   * within the given window. Persists across intervening successes — the
+   * signal exists to tell the caller that recent recall results may be
+   * keyword-only, not to track current provider health.
+   */
+  wasRecentlyDegraded(withinMs: number): boolean {
+    if (this.lastDegradedAt === null) return false;
+    return Date.now() - this.lastDegradedAt < withinMs;
   }
 
   // -- Stats --

@@ -153,13 +153,51 @@ describe("MemoryManager", () => {
         });
 
         queryShouldFail = true;
+        expect(quotaManager.wasRecentlyDegraded(60_000)).toBe(false);
         // Must not throw — must return BM25 results instead.
         const results = await quotaManager.search("packing list");
         expect(results.length).toBeGreaterThan(0);
         expect(results[0].memory.content).toContain("Packing list");
+        // And the manager must record that it fell back, so callers
+        // (context-engine, memory_search tool) can surface a notice.
+        expect(quotaManager.wasRecentlyDegraded(60_000)).toBe(true);
       } finally {
         quotaManager.close();
         rmSync(quotaErrorDir, { recursive: true, force: true });
+      }
+    });
+
+    it("wasRecentlyDegraded latches across intervening successful calls", async () => {
+      // The signal exists to tell the caller "recall has been degraded
+      // recently"; a single subsequent probe success must not wipe the
+      // notice mid-window. Tracked on the manager (not the breaker's
+      // consecutiveFailures), so it survives onSuccess().
+      const latchDir = join(tmpdir(), `amem-latch-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+      mkdirSync(latchDir, { recursive: true });
+      let queryShouldFail = true;
+      const latchEmbedder: EmbeddingProvider = {
+        async embedQuery(text: string): Promise<number[]> {
+          if (queryShouldFail) throw new Error("transient provider error");
+          return charFreqEmbed(text);
+        },
+        async embedDocument(text: string): Promise<number[]> {
+          return charFreqEmbed(text);
+        },
+      };
+      const latchManager = new MemoryManager(latchDir, latchEmbedder);
+      try {
+        await latchManager.store({ content: "anchor memory", type: "fact", source: "agent_tool" });
+        await latchManager.search("anchor");
+        expect(latchManager.wasRecentlyDegraded(60_000)).toBe(true);
+
+        queryShouldFail = false;
+        await latchManager.search("anchor");
+        // Even though the most recent call succeeded, the latched signal
+        // is still on because the window hasn't passed.
+        expect(latchManager.wasRecentlyDegraded(60_000)).toBe(true);
+      } finally {
+        latchManager.close();
+        rmSync(latchDir, { recursive: true, force: true });
       }
     });
   });
