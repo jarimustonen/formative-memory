@@ -136,19 +136,27 @@ export class MemoryManager {
   // -- Search --
 
   async search(query: string, limit = 5): Promise<SearchResult[]> {
-    // Try embedding; fall back to BM25-only if embedding fails (circuit breaker, timeout, etc.)
+    // Try embedding; fall back to BM25-only on ANY embedding failure.
+    // Recall must not turn a transient provider error (quota exhausted, auth
+    // hiccup, network blip) into a silent empty result — the agent would
+    // confidently answer "I have no memory of that". BM25 is always available
+    // because FTS lives in the local SQLite DB. The breaker's recent-failure
+    // signal lets context-engine surface a "keyword-only mode" notice.
     let queryEmbedding: number[] | null = null;
     try {
       queryEmbedding = await this.embedder.embedQuery(query);
     } catch (error) {
-      // Expected breaker/timeout errors → BM25 fallback.
-      // Unexpected errors (auth, config, bugs) → rethrow so callers notice.
       if (error instanceof EmbeddingCircuitOpenError) {
         this.logger?.debug("search: semantic unavailable reason=circuit-open, falling back to BM25");
       } else if (error instanceof EmbeddingTimeoutError) {
         this.logger?.debug("search: semantic unavailable reason=timeout, falling back to BM25");
       } else {
-        throw error;
+        // Unexpected provider error (quota, auth, network). Warn — these
+        // often indicate operator action needed — but never silently drop
+        // recall; BM25 fallback below preserves useful answers.
+        this.logger?.warn(
+          `search: embedding provider error — falling back to BM25 (${error instanceof Error ? error.message : String(error)})`,
+        );
       }
     }
 

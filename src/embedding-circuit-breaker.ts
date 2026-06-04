@@ -89,6 +89,16 @@ export class EmbeddingCircuitBreaker {
   }
 
   /**
+   * True when an embedding call has failed within the given window.
+   * Used to keep the "keyword-only mode" notice visible after the first
+   * provider failure, before the failureThreshold opens the circuit.
+   */
+  hasRecentFailure(withinMs: number): boolean {
+    if (this.consecutiveFailures === 0) return false;
+    return this.now() - this.lastFailureAt < withinMs;
+  }
+
+  /**
    * Execute an embedding call through the circuit breaker.
    * Returns the embedding on success, or throws EmbeddingCircuitOpenError when OPEN.
    *

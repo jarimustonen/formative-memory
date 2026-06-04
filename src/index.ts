@@ -1126,7 +1126,14 @@ const associativeMemoryPlugin = {
       const ws = () => getWorkspace(wsDir);
       return createAssociativeMemoryContextEngine({
         getManager: () => ws().manager,
-        isBm25Only: () => ws().circuitBreaker.isBm25Only(),
+        // Surface the keyword-only-mode notice both when the circuit is OPEN
+        // and when there has been a very recent embedding failure — otherwise
+        // the first quota/auth error (which happens before the breaker trips)
+        // produces a silent empty recall.
+        isBm25Only: () => {
+          const cb = ws().circuitBreaker;
+          return cb.isBm25Only() || cb.hasRecentFailure(60_000);
+        },
         logger: log,
         ledger,
         getDb: () => ws().manager.getDatabase(),

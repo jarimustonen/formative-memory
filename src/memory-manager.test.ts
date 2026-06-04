@@ -124,6 +124,44 @@ describe("MemoryManager", () => {
       const results = await manager.search("xyzzy");
       expect(results).toHaveLength(0);
     });
+
+    it("falls back to BM25 on unexpected embedding errors (e.g. quota exhausted)", async () => {
+      // Simulate the production scenario: embedDocument works (so stored
+      // memories have embeddings), but embedQuery throws a non-circuit,
+      // non-timeout provider error like an OpenAI 429 quota error.
+      // The recall path must not turn this into a silent empty result.
+      const quotaErrorDir = join(tmpdir(), `amem-quota-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+      mkdirSync(quotaErrorDir, { recursive: true });
+      let queryShouldFail = false;
+      const quotaEmbedder: EmbeddingProvider = {
+        async embedQuery(_text: string): Promise<number[]> {
+          if (queryShouldFail) {
+            throw new Error("429 You exceeded your current quota");
+          }
+          return charFreqEmbed(_text);
+        },
+        async embedDocument(text: string): Promise<number[]> {
+          return charFreqEmbed(text);
+        },
+      };
+      const quotaManager = new MemoryManager(quotaErrorDir, quotaEmbedder);
+      try {
+        await quotaManager.store({
+          content: "Packing list: passport, charger, toothbrush",
+          type: "fact",
+          source: "agent_tool",
+        });
+
+        queryShouldFail = true;
+        // Must not throw — must return BM25 results instead.
+        const results = await quotaManager.search("packing list");
+        expect(results.length).toBeGreaterThan(0);
+        expect(results[0].memory.content).toContain("Packing list");
+      } finally {
+        quotaManager.close();
+        rmSync(quotaErrorDir, { recursive: true, force: true });
+      }
+    });
   });
 
   describe("getMemory", () => {
