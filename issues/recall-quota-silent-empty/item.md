@@ -4,6 +4,9 @@ updated: 2026-06-04
 type: bug
 status: open
 priority: normal
+commits:
+- hash: 1da1611
+  summary: 'fix(recall): BM25 fallback on any embedding error + degraded-mode notice'
 ---
 
 # Recall fails silently when embedding provider errors (quota exhausted)
