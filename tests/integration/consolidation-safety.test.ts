@@ -171,4 +171,25 @@ describe("compaction safety: consolidation under contention", () => {
     expect(clock?.value).toBeTruthy();
     verify.close();
   });
+
+  it("claims the consolidation event when the host reports trigger \"cron\"", async () => {
+    // OpenClaw 2026.12 runs scheduled system events with trigger "cron" instead
+    // of "heartbeat"; the nightly consolidation silently stopped claiming them.
+    const boot = bootPlugin();
+    boots.push(boot);
+    writeFakeAuth(boot.agentDir);
+    const listener = boot.events.find((e) => e.event === "before_agent_reply")!;
+
+    const ignored = await listener.handler(
+      { cleanedBody: CONSOLIDATION_TRIGGER },
+      { trigger: "user", workspaceDir: boot.workspaceDir, sessionKey: "main" },
+    );
+    expect(ignored).toBeUndefined();
+
+    const result = await listener.handler(
+      { cleanedBody: CONSOLIDATION_TRIGGER },
+      { trigger: "cron", workspaceDir: boot.workspaceDir, sessionKey: "main" },
+    );
+    expect(result?.handled).toBe(true);
+  });
 });

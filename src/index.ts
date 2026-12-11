@@ -1397,8 +1397,10 @@ const associativeMemoryPlugin = {
       const body = event?.cleanedBody;
       if (!body) return;
 
-      // Only process during heartbeat context (matches memory-core pattern)
-      if (ctx?.trigger !== "heartbeat") return;
+      // Managed cron system events arrive as trigger "heartbeat" on hosts before
+      // 2026.12 and as "cron" since (scheduled automations). The exact-token
+      // line match below keeps ordinary user and cron prompts unaffected.
+      if (ctx?.trigger !== "heartbeat" && ctx?.trigger !== "cron") return;
 
       const bodyPreview = typeof body === "string" && body.length > 200
         ? `${body.slice(0, 100)}…${body.slice(-100)}`
