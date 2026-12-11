@@ -51,6 +51,15 @@ describe("includesSystemEventToken", () => {
     expect(includesSystemEventToken(`first line\n  ${TOKEN}  \nlast line`, TOKEN)).toBe(true);
   });
 
+  it("matches token behind the host's [cron:<id> <name>] prefix", () => {
+    const body = `[cron:086553d7-79d2 Associative Memory Consolidation] ${TOKEN}\nCurrent time: now\n\nThis is an unattended scheduled run.`;
+    expect(includesSystemEventToken(body, TOKEN)).toBe(true);
+  });
+
+  it("rejects a cron prefix followed by other text", () => {
+    expect(includesSystemEventToken(`[cron:x y] ${TOKEN} extra`, TOKEN)).toBe(false);
+  });
+
   it("rejects substring match (not on its own line)", () => {
     expect(includesSystemEventToken(`prefix${TOKEN}suffix`, TOKEN)).toBe(false);
   });

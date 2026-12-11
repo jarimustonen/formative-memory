@@ -18,8 +18,15 @@ export function includesSystemEventToken(cleanedBody: string, eventText: string)
   const normalizedEventText = normalizeTrimmedString(eventText);
   if (!normalizedBody || !normalizedEventText) return false;
   if (normalizedBody === normalizedEventText) return true;
-  return normalizedBody.split(/\r?\n/).some((line) => line.trim() === normalizedEventText);
+  return normalizedBody.split(/\r?\n/).some((line) => {
+    const trimmed = line.trim();
+    if (trimmed === normalizedEventText) return true;
+    // OpenClaw 2026.12 prefixes scheduled system events with "[cron:<id> <name>] ".
+    return trimmed.replace(CRON_LINE_PREFIX, "") === normalizedEventText;
+  });
 }
+
+const CRON_LINE_PREFIX = /^\[cron:[^\]\n]*\]\s+/;
 
 // -- Cron reconciliation --
 

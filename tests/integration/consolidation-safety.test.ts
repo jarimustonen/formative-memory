@@ -187,7 +187,7 @@ describe("compaction safety: consolidation under contention", () => {
     expect(ignored).toBeUndefined();
 
     const result = await listener.handler(
-      { cleanedBody: CONSOLIDATION_TRIGGER },
+      { cleanedBody: `[cron:086553d7 Associative Memory Consolidation] ${CONSOLIDATION_TRIGGER}\nCurrent time: now\n\nThis is an unattended scheduled run.` },
       { trigger: "cron", workspaceDir: boot.workspaceDir, sessionKey: "main" },
     );
     expect(result?.handled).toBe(true);
