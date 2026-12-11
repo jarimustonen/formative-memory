@@ -1051,7 +1051,7 @@ const associativeMemoryPlugin = {
     );
 
     // Register system prompt section via the pluggable memory API
-    api.registerMemoryPromptSection(({ availableTools }) => {
+    const promptBuilder = ({ availableTools }: { availableTools: Set<string> }) => {
       const hasStore = availableTools.has("memory_store");
       const hasSearch = availableTools.has("memory_search");
       const hasGet = availableTools.has("memory_get");
@@ -1108,7 +1108,15 @@ const associativeMemoryPlugin = {
           ];
         })(),
       ];
-    });
+    };
+    // registerMemoryPromptSection is deprecated (and gone in newer hosts) in
+    // favour of registerMemoryCapability({ promptBuilder }); older hosts only
+    // have the former.
+    if (typeof (api as any).registerMemoryCapability === "function") {
+      (api as any).registerMemoryCapability({ promptBuilder });
+    } else {
+      api.registerMemoryPromptSection(promptBuilder as any);
+    }
 
     // Detect Active Memory pipeline plugin — when enabled, its sub-agent
     // already performs proactive recall via our memory_search tool and injects

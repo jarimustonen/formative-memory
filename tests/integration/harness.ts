@@ -173,6 +173,15 @@ export function bootPlugin(opts: BootOptions = {}): BootResult {
         return origPrompt(builder);
       };
 
+      // The plugin prefers registerMemoryCapability({ promptBuilder }) when the host has it.
+      const origCapability = (realApi as any).registerMemoryCapability?.bind(realApi);
+      if (origCapability) {
+        (realApi as any).registerMemoryCapability = (capability: any) => {
+          if (capability?.promptBuilder) memoryPromptSections.push(capability.promptBuilder);
+          return origCapability(capability);
+        };
+      }
+
       const origService = (realApi as any).registerService.bind(realApi);
       (realApi as any).registerService = (spec: any) => {
         services.push({ id: spec?.id ?? "<anonymous>", spec });

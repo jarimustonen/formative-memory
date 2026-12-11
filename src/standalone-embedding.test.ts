@@ -85,6 +85,21 @@ describe("tryCreateStandaloneProvider", () => {
       provider: "openai",
       cfg: EMPTY_CFG,
       agentDir: "/agent/dir",
+      profileId: "openai:default",
+      lockedProfile: true,
+    });
+  });
+
+  it("falls back to normal resolution when the locked default profile is missing", async () => {
+    mockResolve
+      .mockRejectedValueOnce(new Error("no profile"))
+      .mockResolvedValueOnce({ apiKey: "sk-env", source: "env", mode: "api-key" });
+    const provider = await tryCreateStandaloneProvider("openai", EMPTY_CFG, "/agent/dir");
+    expect(provider).not.toBeNull();
+    expect(mockResolve).toHaveBeenLastCalledWith({
+      provider: "openai",
+      cfg: EMPTY_CFG,
+      agentDir: "/agent/dir",
     });
   });
 

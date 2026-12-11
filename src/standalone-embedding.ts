@@ -83,6 +83,21 @@ async function resolveEmbeddingApiKey(
 ): Promise<string | null> {
   try {
     const sdkProvider = provider === "gemini" ? "google" : provider;
+    // Prefer the provider's own default profile, locked: embeddings must not
+    // inherit a chat auth order (e.g. subscription-only) that has no key for
+    // the embedding provider. Fall back to normal resolution otherwise.
+    try {
+      const locked = await resolveApiKeyForProvider({
+        provider: sdkProvider,
+        cfg,
+        agentDir,
+        profileId: `${sdkProvider}:default`,
+        lockedProfile: true,
+      });
+      if (locked.apiKey) return locked.apiKey;
+    } catch {
+      // no such profile — resolve normally below
+    }
     const auth = await resolveApiKeyForProvider({ provider: sdkProvider, cfg, agentDir });
     return auth.apiKey ?? null;
   } catch {

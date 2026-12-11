@@ -13,7 +13,8 @@ import type {
   ContextEngineInfo,
   IngestResult,
 } from "openclaw/plugin-sdk";
-import { delegateCompactionToRuntime } from "openclaw/plugin-sdk";
+// "/core" is the subpath hosts since 2026.10 export; the bare root has no runtime export.
+import { delegateCompactionToRuntime } from "openclaw/plugin-sdk/core";
 import { processAfterTurn } from "./after-turn.ts";
 import type { MemoryDatabase } from "./db.ts";
 import type { LlmCallerConfig } from "./llm-caller.ts";
