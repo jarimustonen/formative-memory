@@ -58,18 +58,18 @@ function resolveMemoryDir(dbPath: string, workspaceDir: string | undefined): str
   return isAbsolute(dbPath) ? dbPath : resolve(workspaceDir ?? ".", dbPath);
 }
 
+type ServedAgent = { agentId?: string; agentDir?: string; workspaceDir?: string };
+
 /**
  * The agent this memory belongs to: the host's default agent. One database holds
  * one agent's memories, so other agents on the same host are left alone rather
  * than shown someone else's.
  */
-function resolveServedAgent(
-  api: OpenClawPluginApi,
-  cfg: OpenClawConfig,
-): { agentDir?: string; workspaceDir?: string } {
+function resolveServedAgent(api: OpenClawPluginApi, cfg: OpenClawConfig): ServedAgent {
   try {
     const agentId = resolveDefaultAgentId(cfg);
     return {
+      agentId,
       agentDir: api.runtime.agent.resolveAgentDir(cfg, agentId),
       workspaceDir: api.runtime.agent.resolveAgentWorkspaceDir(cfg, agentId),
     };
@@ -143,20 +143,26 @@ const plugin = {
     // Created on first use, since the host also registers plugins only to list
     // what they offer.
     let workspace: MemoryWorkspace | null = null;
-    let served: { agentDir?: string; workspaceDir?: string } | null = null;
+    let served: ServedAgent | null = null;
     let stateDir: string | undefined;
     const ignoredAgents = new Set<string>();
 
     const servedAgent = () => (served ??= resolveServedAgent(api, getOpenClawConfig()));
 
-    const serves = (ctx: { agentDir?: string; workspaceDir?: string } | undefined): boolean => {
-      if (!ctx?.agentDir) return true;
+    const serves = (ctx: ServedAgent | undefined): boolean => {
+      const { agentId, agentDir, workspaceDir } = ctx ?? {};
+      const known = servedAgent();
+      if (agentDir && !known.agentDir) served = { agentId, agentDir, workspaceDir };
       const agent = servedAgent();
-      if (!agent.agentDir) served = { agentDir: ctx.agentDir, workspaceDir: ctx.workspaceDir };
-      if (servedAgent().agentDir === ctx.agentDir) return true;
-      if (!ignoredAgents.has(ctx.agentDir)) {
-        ignoredAgents.add(ctx.agentDir);
-        logger.info(`Not active for ${ctx.agentDir}: this memory serves the default agent only`);
+      const other =
+        agentDir && agent.agentDir
+          ? agentDir !== agent.agentDir
+          : agentId && agent.agentId && agentId !== agent.agentId;
+      if (!other) return true;
+      const name = agentId ?? agentDir!;
+      if (!ignoredAgents.has(name)) {
+        ignoredAgents.add(name);
+        logger.info(`Not active for ${name}: this memory serves the default agent only`);
       }
       return false;
     };
@@ -230,7 +236,12 @@ const plugin = {
       api.registerCommand({
         name,
         description,
-        async handler() {
+        async handler(ctx) {
+          if (!serves({ agentId: ctx.agentId })) {
+            return {
+              text: "This agent has no memory of its own: it belongs to the default agent.",
+            };
+          }
           try {
             return { text: await run() };
           } catch (err) {
@@ -294,6 +305,7 @@ const plugin = {
       async (event, ctx) => {
         // Hosts before 2026.12 deliver scheduled events with the "heartbeat" trigger.
         if (ctx.trigger !== "cron" && ctx.trigger !== "heartbeat") return;
+        if (!serves({ agentId: ctx.agentId })) return;
 
         if (includesSystemEventToken(event.cleanedBody, CONSOLIDATION_JOB.token)) {
           try {
@@ -337,9 +349,10 @@ const plugin = {
           .startup()
           .catch((err) => logger.warn("Startup tasks failed", err));
       },
-      stop() {
-        workspace?.close();
+      async stop() {
+        const closing = workspace;
         workspace = null;
+        await closing?.close();
       },
     });
   },

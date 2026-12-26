@@ -573,6 +573,16 @@ describe("context engine", () => {
       expect(modes(boat.id)).toEqual([]);
     });
 
+    it("does not count an abandoned turn when the same words come again", async () => {
+      const boat = await remember("The boat is painted blue");
+      await engine().assemble(assemble("boat"));
+      ledgers.current("k1").addExplicitlyOpened(boat.id);
+      const full = assemble("boat", msgs(["x".repeat(50_000)]), { tokenBudget: 10_000 });
+      await engine().assemble(full); // no room for recall
+      await engine().commitTurn!(turn("t1", "boat"));
+      expect(modes(boat.id)).toEqual([]);
+    });
+
     it("applies feedback given with a short id", async () => {
       const boat = await remember("The boat is painted blue");
       await engine().assemble(assemble("boat"));

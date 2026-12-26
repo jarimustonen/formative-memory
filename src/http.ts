@@ -50,7 +50,10 @@ export async function fetchWithTimeout(
     if (signal?.aborted) {
       throw new DOMException("The operation was aborted.", "AbortError");
     }
-    return await fetch(url, { ...init, signal: controller.signal });
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    // Read the body here, so that the deadline also covers a stalled one.
+    const body = await response.text();
+    return new Response(body || null, { status: response.status, headers: response.headers });
   } catch (error) {
     if (isAbortError(error)) {
       // Distinguish timeout from external cancellation

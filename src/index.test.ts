@@ -72,8 +72,8 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "plugin-"));
   services = [];
 });
-afterEach(() => {
-  for (const service of services) service.stop();
+afterEach(async () => {
+  for (const service of services) await service.stop();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -155,6 +155,18 @@ describe("other agents on the host", () => {
     expect(await engine.commitTurn({})).toEqual({ status: "committed" });
   });
 
+  it("cannot run its commands or scheduled jobs", async () => {
+    const { commands, on } = register();
+    const { text } = await commands["memory-status"].handler({ agentId: "other" });
+    expect(text).toContain("belongs to the default agent");
+    expect((await commands["memory-status"].handler({ agentId: "main" })).text).toContain(
+      "Memories",
+    );
+    const ctx = { trigger: "cron", agentId: "other" };
+    const event = { cleanedBody: CONSOLIDATION };
+    expect(await on.before_agent_reply.handler(event, ctx)).toBeUndefined();
+  });
+
   it("are the ones that come second when no default is configured", () => {
     const { toolFactory } = register({}, { noDefaultAgent: true });
     expect(toolFactory({ agentDir: "/agents/a" })).toHaveLength(5);
@@ -199,7 +211,7 @@ describe("schedule", () => {
 describe("commands", () => {
   it("report their result", async () => {
     const { commands } = register();
-    const run = async (name: string) => (await commands[name].handler()).text;
+    const run = async (name: string) => (await commands[name].handler({})).text;
     expect(await run("memory-status")).toContain("semantic and keyword, test/test");
     expect(await run("memory-sleep")).toBe("Memory consolidation complete.");
     expect(await run("memory-reembed")).toContain("Embedded 0 memories");
@@ -209,7 +221,7 @@ describe("commands", () => {
 
   it("report failures instead of throwing", async () => {
     const { commands } = register({ dbPath: "/dev/null/memory" });
-    expect((await commands["memory-status"].handler()).text).toMatch(/^\/memory-status failed: /);
+    expect((await commands["memory-status"].handler({})).text).toMatch(/^\/memory-status failed: /);
   });
 });
 

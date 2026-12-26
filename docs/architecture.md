@@ -69,7 +69,7 @@ sequenceDiagram
 
 **One agent.** A database belongs to the host's default agent. Other agents get no memory tools and an engine that does nothing, instead of someone else's memories.
 
-**Auto-capture** (`src/auto-capture.ts`) sends finished turns to a language model that picks out durable facts. The turn's text (at most 4,000 characters) waits in `committed_turns.capture_text` and is erased once its facts are stored. A failure is retried with growing pauses for about five hours; after that the turn is dropped with an error in the log. Heartbeats are not captured.
+**Auto-capture** (`src/auto-capture.ts`) sends finished turns to a language model that picks out durable facts. The turn's text (at most 4,000 characters) waits in `committed_turns.capture_text` and is erased once its facts are stored. A failure is retried with growing pauses for up to 30 days. A turn is dropped, with an error in the log, only after that or when a working model gives three unusable answers. Heartbeats are not captured.
 
 **Language model.** Background work uses the host's `runtime.llm.complete` with its utility model, so any credential the host supports will do. `llm.provider` switches to a direct API call with an API key instead.
 

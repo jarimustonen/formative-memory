@@ -88,23 +88,9 @@ export class MemoryManager {
       return this.rowToMemory(existing)!;
     }
 
-    // The memory is worth more than its vector: whatever goes wrong with the
-    // provider, store the text. Keyword search finds it right away, and the
-    // missing vector is filled in by EmbeddingBackfill.
-    let embedding: number[] | null = null;
-    if (this.embedder && !params.deferEmbedding) {
-      try {
-        embedding = await this.embedder.embedDocument(params.content);
-      } catch (error) {
-        this.noteEmbeddingFailure("store", error);
-      }
-    }
-
-    // Another caller may have stored the same content during the await.
-    const concurrent = this.db.getMemory(id);
-    if (concurrent) return this.rowToMemory(concurrent)!;
-
-    // Write to DB
+    // Store the text first. The memory is worth more than its vector: whatever
+    // goes wrong with the provider, or if the process stops while waiting for
+    // it, keyword search finds the memory and EmbeddingBackfill adds the vector.
     this.db.transaction(() => {
       this.db.insertMemory({
         id,
@@ -117,11 +103,20 @@ export class MemoryManager {
         source: params.source,
         consolidated: false,
       });
-      if (embedding) {
-        this.db.setEmbedding(id, embedding);
-      }
       this.db.insertFts(id, params.content, params.type);
     });
+
+    let embedding: number[] | null = null;
+    if (this.embedder && !params.deferEmbedding) {
+      try {
+        const vector = await this.embedder.embedDocument(params.content);
+        // It may have been merged or deleted in the meantime.
+        if (this.db.getMemory(id)) this.db.setEmbedding(id, vector);
+        embedding = vector;
+      } catch (error) {
+        this.noteEmbeddingFailure("store", error);
+      }
+    }
 
     this.logger?.info(
       `memory stored: id=${id.slice(0, 8)} type=${params.type} contentLen=${params.content.length} hasEmbedding=${embedding ? "yes" : "no"}`,

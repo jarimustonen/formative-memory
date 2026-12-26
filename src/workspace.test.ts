@@ -57,8 +57,8 @@ beforeEach(() => {
   mkdirSync(join(dir, "workspace"));
   open = [];
 });
-afterEach(() => {
-  for (const ws of open) ws.close();
+afterEach(async () => {
+  for (const ws of open) await ws.close();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -106,6 +106,56 @@ describe("storing while embeddings fail", () => {
   });
 });
 
+it("adds the vector by itself after a single failed store", async () => {
+  vi.useFakeTimers();
+  try {
+    const embeddings = provider();
+    const ws = workspace();
+    embeddings.fail = new Error("429");
+    const { id } = await remember(ws, "The boat is blue");
+    embeddings.fail = null;
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(vectorOf(ws, id)).not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("closes without losing a memory whose vector is on its way", async () => {
+  const embeddings = provider();
+  let answer!: (vectors: number[][]) => void;
+  vi.mocked(embeddings.embedDocuments).mockReturnValueOnce(new Promise((done) => (answer = done)));
+  const ws = workspace();
+  const storing = remember(ws, "The boat is blue");
+  await vi.waitFor(() => expect(embeddings.embedDocuments).toHaveBeenCalled());
+  await ws.close();
+  answer([[1, 1, 1]]);
+  await storing;
+  const again = workspace();
+  open = [again];
+  await again.backfill!.run();
+  expect(again.backfill!.pending()).toBe(0);
+  expect(again.manager.stats().total).toBe(1);
+});
+
+it("ends waiting model calls when it is closed", async () => {
+  provider();
+  complete.mockImplementation(
+    ({ signal }) =>
+      new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+  );
+  const ws = workspace();
+  await remember(ws, "User prefers tabs over spaces");
+  await remember(ws, "User prefers tabs, not spaces");
+  const consolidation = ws.consolidate();
+  await vi.waitFor(() => expect(complete).toHaveBeenCalled());
+  const startedAt = Date.now();
+  await ws.close();
+  open = [];
+  expect(Date.now() - startedAt).toBeLessThan(2000);
+  expect(await consolidation).toMatchObject({ aborted: true });
+});
+
 it("sends nothing anywhere when requireEmbedding is false", async () => {
   provider();
   const ws = workspace({ requireEmbedding: false });
@@ -124,7 +174,7 @@ describe("the provider the vectors came from", () => {
     provider("gemini", "old-model");
     const ws = workspace();
     const { id } = await remember(ws, "The boat is blue");
-    ws.close();
+    await ws.close();
     open = [];
     resolveTextEmbedder.mockClear();
     return id;
@@ -176,9 +226,24 @@ describe("the provider the vectors came from", () => {
     await ws.reembed();
     answer([[9, 9, 9]]);
     const { id } = await storing;
-    expect(vectorOf(ws, id)).toBeNull();
-    await ws.backfill!.run();
-    expect(vectorOf(ws, id)).toHaveLength(5);
+    expect(vectorOf(ws, id)).toHaveLength(5); // from reembed, not the late answer
+  });
+
+  it("does not let a slow lookup of the old provider into the new set", async () => {
+    await withVectors();
+    const old = provider("gemini", "old-model", 5);
+    let found!: (embedder: TextEmbedder) => void;
+    resolveTextEmbedder.mockReturnValueOnce(new Promise((done) => (found = done)));
+    const ws = workspace();
+    const storing = remember(ws, "The car is red");
+    provider("openai", "small", 5);
+    await ws.reembed();
+    found(old);
+    const { id } = await storing;
+    const db = ws.manager.getDatabase();
+    expect(db.getState("embedding_provider_id")).toBe("openai");
+    expect(vi.mocked(old.embedDocuments)).toHaveBeenCalled();
+    expect(vectorOf(ws, id)).toHaveLength(5); // from reembed, not from the old provider
   });
 
   it("stays when /memory-reembed cannot reach the new provider", async () => {

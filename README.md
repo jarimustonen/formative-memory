@@ -421,8 +421,7 @@ you configure in OpenClaw. Be aware of what leaves your machine:
 - **Auto-capture (`autoCapture`, default `true`)** — at the end of each
   agent turn, recent user/assistant text (at most 4,000 characters) is sent to
   OpenClaw's utility model, or to `llm.provider` if set, for memory extraction.
-  Until that succeeds, for about five hours at most, the text is kept in the
-  database.
+  Until that succeeds, for 30 days at most, the text is kept in the database.
 - **Embeddings** — every stored memory is sent to your configured
   embedding provider (OpenAI / Google / etc.) to produce vectors. New
   recall queries are also embedded.

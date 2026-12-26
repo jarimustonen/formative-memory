@@ -9,7 +9,7 @@
  * ledgers, the capture queue) belongs to the plugin and is passed in.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/core";
 import { delegateCompactionToRuntime } from "openclaw/plugin-sdk/core";
 import { processAfterTurn } from "./after-turn.ts";
@@ -233,12 +233,13 @@ export function createContextEngine(options: ContextEngineOptions): ContextEngin
   // The host assembles again before every model request of a turn. The prompt
   // must stay the same, and recall is not free, so each turn is recalled once.
   let recalled: { turnKey: string; addition: string } | null = null;
+  // Tells this turn from an abandoned one with the same words.
+  const engineKey = randomUUID();
 
   async function recall(
     query: string,
     budgetClass: BudgetClass,
     sessionKey: string,
-    turnKey: string,
   ): Promise<string> {
     const manager = getManager();
     const db = manager.getDatabase();
@@ -249,7 +250,7 @@ export function createContextEngine(options: ContextEngineOptions): ContextEngin
     const temporal =
       budgetClass === "low" ? [] : upcomingMemories(db, new Set(results.map((r) => r.memory.id)));
 
-    const ledger = ledgers.begin(sessionKey, turnKey);
+    const ledger = ledgers.current(sessionKey);
     for (const r of results) ledger.addAutoInjected(r.memory.id, r.score);
     for (const m of temporal) ledger.addAutoInjected(m.id, 0);
 
@@ -303,29 +304,27 @@ export function createContextEngine(options: ContextEngineOptions): ContextEngin
 
     async assemble(params) {
       const passThrough = { messages: params.messages, estimatedTokens: 0 };
+      // `messages` is the history before this turn; `prompt` is what was just said.
+      const prompt = params.prompt?.trim();
+      const sessionKey = params.sessionKey ?? params.sessionId;
+      const turnKey = `${engineKey}:${prompt ? sha256(prompt) : userTurnKey(params.messages)}`;
+      // Also when nothing is recalled, so that an unfinished turn's memories are
+      // not counted for this one.
+      ledgers.begin(sessionKey, turnKey);
       if (options.autoRecall === false) return passThrough;
 
       const budgetClass = classifyBudget(params.tokenBudget, params.messages);
       if (budgetClass === "none") return passThrough;
 
-      // `messages` is the history before this turn; `prompt` is what was just said.
-      const query = params.prompt?.trim() || extractLastUserMessage(params.messages);
+      const query = prompt || extractLastUserMessage(params.messages);
       if (!query) return passThrough;
 
-      const turnKey = params.prompt?.trim()
-        ? sha256(params.prompt)
-        : (userTurnKey(params.messages) ?? "");
       let addition: string;
       if (recalled?.turnKey === turnKey) {
         addition = recalled.addition;
       } else {
         try {
-          addition = await recall(
-            query,
-            budgetClass,
-            params.sessionKey ?? params.sessionId,
-            turnKey,
-          );
+          addition = await recall(query, budgetClass, sessionKey);
           recalled = { turnKey, addition };
         } catch (error) {
           // Say so in the prompt: an empty recall would read as "no memories".

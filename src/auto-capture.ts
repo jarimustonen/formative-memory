@@ -7,14 +7,22 @@
  * in the background and never delays a reply.
  */
 
-import { buildExtractionPrompt, parseExtractionResponse } from "./fact-extraction.ts";
+import {
+  buildExtractionPrompt,
+  InvalidExtractionError,
+  parseExtraction,
+} from "./fact-extraction.ts";
 import type { LlmCall } from "./llm.ts";
 import type { Logger } from "./logger.ts";
 import type { MemoryManager } from "./memory-manager.ts";
 
-const MAX_ATTEMPTS = 6;
-/** Wait after attempt n: 5 min, 10 min, 20 min … about 5 hours in all. */
+/** Wait after a failure: 5 min, then double, up to 6 hours. */
 const FIRST_RETRY_MS = 5 * 60_000;
+const MAX_RETRY_MS = 6 * 60 * 60_000;
+/** An outage may last long, but conversation text is not kept forever. */
+const MAX_AGE_MS = 30 * 24 * 60 * 60_000;
+/** A working model that keeps giving unusable answers will not improve. */
+const MAX_INVALID_ANSWERS = 3;
 
 export type AutoCaptureOptions = {
   manager: MemoryManager;
@@ -42,6 +50,11 @@ export class AutoCapture {
         this.scheduleRetry();
       });
     return this.running;
+  }
+
+  /** Wait for a run in progress to end. */
+  async idle(): Promise<void> {
+    await this.running;
   }
 
   stop(): void {
@@ -77,17 +90,19 @@ export class AutoCapture {
       } catch (err) {
         if (this.abort.signal.aborted) return;
         const reason = err instanceof Error ? err.message : String(err);
-        if (turn.attempts >= MAX_ATTEMPTS) {
+        const invalid = err instanceof InvalidExtractionError;
+        const expired = now - Date.parse(turn.committedAt) > MAX_AGE_MS;
+        if (expired || (invalid && turn.attempts >= MAX_INVALID_ANSWERS)) {
           logger?.error(
             `auto-capture: gave up on a turn after ${turn.attempts} attempts (${reason})`,
           );
           db.finishCapture(turn.turnKey);
           continue;
         }
-        const wait = FIRST_RETRY_MS * 2 ** (turn.attempts - 1);
+        const wait = Math.min(FIRST_RETRY_MS * 2 ** (turn.attempts - 1), MAX_RETRY_MS);
         db.postponeCapture(turn.turnKey, new Date(now + wait).toISOString());
         logger?.warn(`auto-capture: extraction failed, will retry (${reason})`);
-        return; // the model is probably unavailable for the other turns too
+        if (!invalid) return; // the model is probably unavailable for the other turns too
       }
     }
   }
@@ -98,7 +113,7 @@ export class AutoCapture {
     const response = await llm(buildExtractionPrompt(text, getSalienceContent?.() ?? null), {
       signal: this.abort.signal,
     });
-    const facts = parseExtractionResponse(response);
+    const facts = parseExtraction(response);
     for (const fact of facts) {
       if (this.abort.signal.aborted) return;
       await manager.store({ content: fact.content, type: fact.type, source: "auto_capture" });

@@ -35,6 +35,8 @@ import { ensureSalienceFile, readSalienceContent } from "./salience.ts";
 const RESOLVE_RETRY_MS = 60_000;
 /** How recent an embedding failure still counts as "degraded". */
 const DEGRADED_WINDOW_MS = 60_000;
+/** The host gives a stopping plugin a few seconds. */
+const CLOSE_TIMEOUT_MS = 5_000;
 
 const STATE_PROVIDER = "embedding_provider_id";
 const STATE_MODEL = "embedding_model";
@@ -66,6 +68,9 @@ export class MemoryWorkspace {
   /** Counts /memory-reembed runs, to tell vectors of the previous set apart. */
   private vectorSet = 0;
   private consolidating: Promise<ConsolidationResult> | null = null;
+  private starting: Promise<void> | null = null;
+  private readonly abort = new AbortController();
+  private closed = false;
 
   constructor(options: MemoryWorkspaceOptions) {
     this.options = options;
@@ -109,9 +114,21 @@ export class MemoryWorkspace {
     });
   }
 
-  close(): void {
+  /**
+   * Stop background work and close the database. Work that is waiting for a
+   * model gets a moment to end; whatever it leaves undone is still queued in the
+   * database for the next start.
+   */
+  async close(): Promise<void> {
+    this.closed = true;
+    this.abort.abort();
     this.backfill?.stop();
     this.capture.stop();
+    const work = [this.backfill?.idle(), this.capture.idle(), this.consolidating, this.starting];
+    let timer: NodeJS.Timeout | undefined;
+    const patience = new Promise((done) => (timer = setTimeout(done, CLOSE_TIMEOUT_MS)));
+    await Promise.race([Promise.allSettled(work), patience]);
+    clearTimeout(timer);
     this.manager.close();
   }
 
@@ -134,15 +151,22 @@ export class MemoryWorkspace {
     return this.manager.keywordOnly || this.isDegraded();
   }
 
-  getLlm(): Promise<LlmCall> {
+  /** Calls end when the workspace is closed. */
+  async getLlm(): Promise<LlmCall> {
     const { config, agentDir, hostLlm } = this.options;
-    return resolveLlm({
+    const llm = await resolveLlm({
       config: config.llm,
       cfg: this.options.getOpenClawConfig(),
       agentDir,
       host: hostLlm,
       logger: this.logger,
     });
+    const { signal } = this.abort;
+    return (prompt, options = {}) =>
+      llm(prompt, {
+        ...options,
+        signal: options.signal ? AbortSignal.any([options.signal, signal]) : signal,
+      });
   }
 
   // -- Embeddings --
@@ -212,10 +236,10 @@ export class MemoryWorkspace {
   /** One text while someone is waiting: short timeout, behind the circuit breaker. */
   private async embedOne(call: (embedder: TextEmbedder) => Promise<number[]>): Promise<number[]> {
     try {
-      const embedder = await this.getEmbedder();
-      const vector = await this.tracked(() => this.breaker.call(() => call(embedder)));
-      this.rememberIdentity(embedder, vector);
-      return vector;
+      return await this.embedWith(
+        (embedder) => this.breaker.call(() => call(embedder)),
+        (vector) => vector,
+      );
     } finally {
       this.backfill?.schedule();
     }
@@ -226,25 +250,32 @@ export class MemoryWorkspace {
    * timeout applies. A success also ends keyword-only mode right away.
    */
   private async embedMany(texts: string[]): Promise<number[][]> {
-    const embedder = await this.getEmbedder();
-    const vectors = await this.tracked(() => embedder.embedDocuments(texts));
+    const vectors = await this.embedWith(
+      (embedder) => embedder.embedDocuments(texts),
+      ([first]) => first,
+    );
     this.breaker.reset();
-    this.rememberIdentity(embedder, vectors[0]);
     return vectors;
   }
 
-  private async tracked<T>(call: () => Promise<T>): Promise<T> {
+  private async embedWith<T>(
+    call: (embedder: TextEmbedder) => Promise<T>,
+    sample: (result: T) => number[],
+  ): Promise<T> {
     const { vectorSet } = this;
+    const embedder = await this.getEmbedder();
     let result: T;
     try {
-      result = await call();
+      result = await call(embedder);
     } catch (err) {
       // Look the credentials up again next time: they may have changed.
       if (vectorSet === this.vectorSet) this.embedder = null;
       throw err;
     }
+    if (this.closed) throw new Error("The memory was closed");
     // A vector requested before /memory-reembed must not end up among the new ones.
     if (vectorSet !== this.vectorSet) throw new Error("The embedding model was just changed");
+    this.rememberIdentity(embedder, sample(result));
     return result;
   }
 
@@ -303,9 +334,10 @@ export class MemoryWorkspace {
 
   private async runConsolidation(): Promise<ConsolidationResult> {
     // Stop before the host gives up on the hook we are running in.
-    const signal = AbortSignal.timeout(
-      resolveConsolidationTimeoutMs(this.options.getOpenClawConfig()),
-    );
+    const signal = AbortSignal.any([
+      this.abort.signal,
+      AbortSignal.timeout(resolveConsolidationTimeoutMs(this.options.getOpenClawConfig())),
+    ]);
     await this.backfill?.run();
     void this.capture.run();
     const llm = await this.getLlm();
@@ -329,7 +361,12 @@ export class MemoryWorkspace {
   // -- Startup work and maintenance commands --
 
   /** Runs once per start, in the background. */
-  async startup(): Promise<void> {
+  startup(): Promise<void> {
+    this.starting ??= this.runStartup();
+    return this.starting;
+  }
+
+  private async runStartup(): Promise<void> {
     ensureSalienceFile(this.memoryDir, this.logger);
     try {
       const cleanup = await this.cleanup();
@@ -343,8 +380,10 @@ export class MemoryWorkspace {
         );
       }
     } catch (err) {
+      if (this.closed) return;
       this.logger.warn("Startup tasks failed", err);
     }
+    if (this.closed) return;
     await this.backfill?.run();
     await this.capture.run();
   }

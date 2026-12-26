@@ -148,11 +148,24 @@ const VALID_FACT_TYPES = new Set([
   "fact",
 ]);
 
-/**
- * Parse the LLM's extraction response into validated facts.
- * Tolerant of minor formatting issues (markdown fences, trailing text).
- */
+/** The model answered, but not with a list of facts. */
+export class InvalidExtractionError extends Error {}
+
+/** Lenient variant: an unusable answer counts as no facts. */
 export function parseExtractionResponse(response: string): ExtractedFact[] {
+  try {
+    return parseExtraction(response);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Parse the LLM's extraction response into validated facts. Tolerates markdown
+ * fences and surrounding text; throws when there is no list, so that a broken
+ * answer is not taken for "nothing worth remembering".
+ */
+export function parseExtraction(response: string): ExtractedFact[] {
   // Strip markdown code fences if present
   let cleaned = response.trim();
   cleaned = cleaned.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/, "");
@@ -160,16 +173,15 @@ export function parseExtractionResponse(response: string): ExtractedFact[] {
   // Find the JSON array in the response
   const start = cleaned.indexOf("[");
   const end = cleaned.lastIndexOf("]");
-  if (start === -1 || end === -1 || end <= start) return [];
+  if (start === -1 || end <= start) throw new InvalidExtractionError("no JSON list in the answer");
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(cleaned.slice(start, end + 1));
   } catch {
-    return [];
+    throw new InvalidExtractionError("invalid JSON in the answer");
   }
-
-  if (!Array.isArray(parsed)) return [];
+  if (!Array.isArray(parsed)) throw new InvalidExtractionError("no JSON list in the answer");
 
   const facts: ExtractedFact[] = [];
   for (const item of parsed) {

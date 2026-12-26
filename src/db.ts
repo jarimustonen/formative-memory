@@ -683,7 +683,7 @@ export class MemoryDatabase {
   claimCapture(
     now: string,
     retryAt: string,
-  ): { turnKey: string; text: string; attempts: number } | null {
+  ): { turnKey: string; text: string; attempts: number; committedAt: string } | null {
     const row = this.db
       .prepare(
         `UPDATE committed_turns SET capture_attempts = capture_attempts + 1, capture_after = ?
@@ -692,13 +692,18 @@ export class MemoryDatabase {
            WHERE capture_text IS NOT NULL AND (capture_after IS NULL OR capture_after <= ?)
            ORDER BY committed_at LIMIT 1
          )
-         RETURNING turn_key, capture_text, capture_attempts`,
+         RETURNING turn_key, capture_text, capture_attempts, committed_at`,
       )
       .get(retryAt, now) as
-      | { turn_key: string; capture_text: string; capture_attempts: number }
+      | { turn_key: string; capture_text: string; capture_attempts: number; committed_at: string }
       | undefined;
     if (!row) return null;
-    return { turnKey: row.turn_key, text: row.capture_text, attempts: row.capture_attempts };
+    return {
+      turnKey: row.turn_key,
+      text: row.capture_text,
+      attempts: row.capture_attempts,
+      committedAt: row.committed_at,
+    };
   }
 
   finishCapture(turnKey: string): void {

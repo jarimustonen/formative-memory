@@ -87,13 +87,32 @@ describe("AutoCapture", () => {
     expect(contents()).toEqual(["Remembered"]);
   });
 
-  it("gives up loudly in the end", async () => {
+  it("waits out a long outage, but does not keep the text forever", async () => {
+    const DAY = 24 * 60 * MINUTE;
     queue("t1", "User: hello");
     llm.mockRejectedValue(new Error("no model"));
     await capture.run();
-    await vi.advanceTimersByTimeAsync(24 * 60 * MINUTE);
-    expect(llm).toHaveBeenCalledTimes(6);
+    await vi.advanceTimersByTimeAsync(29 * DAY);
+    expect(manager.getDatabase().countPendingCaptures()).toBe(1);
+    expect(llm.mock.calls.length).toBeLessThan(150);
+    await vi.advanceTimersByTimeAsync(2 * DAY);
     expect(logger.error).toHaveBeenCalledOnce();
+    expect(manager.getDatabase().countPendingCaptures()).toBe(0);
+  });
+
+  it("does not take an unusable answer for an empty one", async () => {
+    queue("t1", "User: hello");
+    llm.mockResolvedValueOnce('[{"type": "fact", "content":').mockResolvedValueOnce(answer("Kept"));
+    await capture.run();
+    expect(manager.getDatabase().countPendingCaptures()).toBe(1);
+    await vi.advanceTimersByTimeAsync(11 * MINUTE);
+    expect(contents()).toEqual(["Kept"]);
+
+    queue("t2", "User: hopeless");
+    llm.mockReset().mockResolvedValue("I cannot help with that.");
+    await capture.run();
+    await vi.advanceTimersByTimeAsync(120 * MINUTE);
+    expect(llm).toHaveBeenCalledTimes(3);
     expect(manager.getDatabase().countPendingCaptures()).toBe(0);
   });
 });
