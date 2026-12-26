@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 — unreleased
+## 0.6.0 — 2026-12-26
 
 Makes the plugin work on current OpenClaw. On hosts from 2026.10 on, 0.5.5 no
 longer put memories into the prompt or captured conversations, and every
