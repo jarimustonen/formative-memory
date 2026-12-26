@@ -1,12 +1,8 @@
 /**
- * Turn Memory Ledger (Phase 3.4)
+ * Turn Memory Ledger
  *
- * Tracks all memory interactions during a turn to enable dedup between
- * auto-injected (assemble) and tool-visible memories. Each mutation
- * increments the version counter, which is included in the assemble
- * cache key to ensure cache invalidation on tool calls.
- *
- * Architecture: v2 §4.
+ * Tracks which memories were involved in a turn: injected by assemble(),
+ * returned by tools, or stored. The turn's provenance is written from it.
  */
 
 export class TurnMemoryLedger {
@@ -18,55 +14,57 @@ export class TurnMemoryLedger {
   readonly explicitlyOpened = new Set<string>();
   /** Memories stored via memory_store this turn (visible in transcript). */
   readonly storedThisTurn = new Set<string>();
-  /** Monotonic version counter — incremented on every mutation. */
-  version = 0;
 
   addAutoInjected(id: string, score: number): void {
     this.autoInjected.set(id, { score });
-    // No version increment: auto-injected memories are not tool-visible
-    // and should not invalidate the assemble cache.
   }
 
   addSearchResults(results: Array<{ id: string; score: number; query: string }>): void {
-    let changed = false;
-    for (const r of results) {
-      if (!this.searchResults.has(r.id)) {
-        changed = true;
-      }
-      this.searchResults.set(r.id, { score: r.score, query: r.query });
-    }
-    if (changed) {
-      this.version++;
-    }
+    for (const r of results) this.searchResults.set(r.id, { score: r.score, query: r.query });
   }
 
   addExplicitlyOpened(id: string): void {
-    if (this.explicitlyOpened.has(id)) return;
     this.explicitlyOpened.add(id);
-    this.version++;
   }
 
   addStoredThisTurn(id: string): void {
-    if (this.storedThisTurn.has(id)) return;
     this.storedThisTurn.add(id);
-    this.version++;
+  }
+}
+
+const MAX_SESSIONS = 200;
+
+/**
+ * One ledger per session. The host builds a new context engine for every turn
+ * and runs sessions side by side, so the ledger lives outside the engine and is
+ * shared with the tools through the session key.
+ */
+export class TurnLedgers {
+  private readonly sessions = new Map<string, { turnKey: string | null; ledger: TurnMemoryLedger }>();
+
+  /** The current turn's ledger. */
+  current(sessionKey: string): TurnMemoryLedger {
+    return (this.sessions.get(sessionKey) ?? this.start(sessionKey, null)).ledger;
   }
 
-  /** Returns true if the memory is already visible in the transcript via a tool call. */
-  isExposedViaTools(id: string): boolean {
-    return (
-      this.searchResults.has(id) ||
-      this.explicitlyOpened.has(id) ||
-      this.storedThisTurn.has(id)
-    );
+  /** Enter a turn: returns a fresh ledger unless `turnKey` is already current. */
+  begin(sessionKey: string, turnKey: string): TurnMemoryLedger {
+    const entry = this.sessions.get(sessionKey);
+    return (entry?.turnKey === turnKey ? entry : this.start(sessionKey, turnKey)).ledger;
   }
 
-  /** Reset all state (called on dispose). */
-  reset(): void {
-    this.autoInjected.clear();
-    this.searchResults.clear();
-    this.explicitlyOpened.clear();
-    this.storedThisTurn.clear();
-    this.version = 0;
+  /** Forget a turn once its provenance has been written. */
+  finish(sessionKey: string): void {
+    this.sessions.delete(sessionKey);
+  }
+
+  private start(sessionKey: string, turnKey: string | null) {
+    this.sessions.delete(sessionKey);
+    const entry = { turnKey, ledger: new TurnMemoryLedger() };
+    this.sessions.set(sessionKey, entry);
+    if (this.sessions.size > MAX_SESSIONS) {
+      this.sessions.delete(this.sessions.keys().next().value!);
+    }
+    return entry;
   }
 }

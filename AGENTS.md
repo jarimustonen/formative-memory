@@ -12,44 +12,32 @@ Issues live in `issues/` and are managed with [`issuectl`](https://github.com/ja
 
 ## Versioning / openclaw SDK compat
 
-`package.json` has four distinct openclaw version fields. They are NOT
-interchangeable — bumping them together when you only need one causes
-needless breaking changes for downstream hosts:
+`package.json` has four openclaw version fields with different meanings:
 
-- `devDependencies.openclaw` — version installed for local typecheck/build.
-- `openclaw.build.openclawVersion` — built-with marker, mostly metadata.
-- `peerDependencies.openclaw` — minimum host package version consumers may
-  install with.
-- `openclaw.compat.pluginApi` — minimum **runtime** host API the plugin
-  requires; the host rejects loading if its API is older.
+- `devDependencies.openclaw` — the version used for types and `pnpm test:host`.
+- `openclaw.build.openclawVersion` — the same version, as metadata for hosts.
+- `peerDependencies.openclaw` — oldest host package the plugin installs with.
+- `openclaw.compat.pluginApi` — oldest host API; the host refuses to load the
+  plugin if its own is older.
 
-Type-only imports (`import type { ... } from "openclaw/plugin-sdk/types"`)
-are erased at compile time and produce no runtime reference. They only
-require bumping the **dev** fields, never `peerDependencies` or
-`compat.pluginApi`. Verify with `grep -l "openclaw/plugin-sdk/<subpath>" dist/*.js`
-after `pnpm build` — no match means the import is dev-only.
+The first two move together with every update. The last two move only when the
+plugin starts to need something older hosts lack, because each raise shuts
+users out. CI runs the host test on both the pinned and the oldest version.
+`docs/testing.md` has the steps for moving to a new OpenClaw.
 
-### Two parallel embedding-provider contracts — don't confuse them
+Two host contracts fail silently, so check them after touching the integration:
 
-The host exposes **two separate** embedding-provider APIs. This plugin
-consumes the **memory** one and must not be migrated to the other:
+- The context engine must declare `transcriptSemantics` and implement
+  `commitTurn()`. Otherwise the host uses its own engine for the turn and only
+  logs a line: no recall, no capture.
+- `before_agent_reply` needs conversation access. Without it the scheduled
+  consolidation never runs.
 
-- **Memory contract (what we use):**
-  `openclaw/plugin-sdk/memory-core-host-engine-embeddings` →
-  `MemoryEmbeddingProvider` (`embedQuery` + `embedBatch`),
-  `getMemoryEmbeddingProvider`, `listMemoryEmbeddingProviders`,
-  `MemoryEmbeddingProviderAdapter`.
-- **Generic contract (added in openclaw#84947, v2026.5.22 — NOT ours):**
-  `openclaw/plugin-sdk/embedding-providers` → `EmbeddingProvider`
-  (`embed` + `embedBatch`), registered via the `embeddingProviders`
-  plugin capability.
-
-`#84947` is **additive**: it added the generic subpath alongside the
-memory one; it did not change or deprecate the memory path, which is
-unchanged through v2026.5.26. An issue titled "adapt to the embedding
-provider contract" does **not** mean migrate to `embedding-providers` —
-verify against the actual import the plugin uses before assuming a
-breaking change.
+Embedding providers follow the generic contract: `getEmbeddingProvider()` from
+`openclaw/plugin-sdk/embedding-providers`, with `embed(input)` and
+`embedBatch(inputs)`. The older memory-specific one is gone from the host. That
+subpath and `provider-auth-runtime` ship without types; ours are in
+`src/openclaw-sdk.d.ts`.
 
 ## Documentation
 
@@ -57,25 +45,22 @@ breaking change.
 - `docs/how-memory-works.md` — how the memory system works
 - `docs/glossary.md` — terminology reference
 - `docs/openclaw-memory-coexistence.md` — comparison and coexistence with OpenClaw built-in memory
-- `docs/v0.6/compat-audit.md` — v0.6 milestone gate: static-analysis compat audit for OpenClaw v2026.5.26 (live boot still pending)
-- `docs/v0.6/codex-applicability.md` — v0.6 decision: Codex harness path is not applicable to Sylvia/Metka (both run deepseek, no codex harness plugin)
-- `docs/v0.6/compaction-measurements.md` — consolidation timing measurements + the chunk-vs-timeout decision for `@compaction-safety`
-- `docs/integration-test-strategy.md` — integration test harness strategy + pin-bump checklist
+- `docs/testing.md` — what the test layers cover, and the OpenClaw update checklist
+- `CHANGELOG.md` — what changed for users; add to it with the change itself
 
 ## Conventions
 
-- **Workspace `"."` placeholder** — `getWorkspace(".")` in `src/index.ts` means "no preference" and aliases to whatever directory was already bound by an earlier caller. Commands and ctx-less factory invocations rely on this. If you add a new caller that needs a specific workspace path, pass it through — don't hardcode a different default string, or the fail-fast mismatch check in `getWorkspace` will reject legitimate caller combinations.
+- **A failure must never look like an empty memory.** Whatever goes wrong with
+  embeddings, `MemoryManager` stores the text and searches by keyword, and does
+  not throw. The caller is told: the tool result, a notice in the prompt
+  (`wasRecentlyDegraded`), `/memory-status`, and a message after the nightly run.
+  The degraded signal lives on the manager and not in the circuit breaker,
+  because one successful call resets the breaker while the last results may
+  still have been incomplete.
 
-- **Recall must never produce silent false negatives** — any embedding
-  failure in `MemoryManager.search()` is caught and falls back to BM25
-  (never rethrown); `lastDegradedAt` is set on the manager so callers
-  can check `manager.wasRecentlyDegraded(windowMs)` and surface a
-  notice. The signal lives on the manager, NOT the circuit breaker —
-  the breaker's `consecutiveFailures` is wiped by intervening probe
-  successes, but the user-facing degraded-mode notice must latch
-  across them. The notice itself is intentionally NOT cached in
-  `assemble()`'s entry — `applyBm25Notice()` re-applies it freshly on
-  every return so a transient failure surfaces in the same turn it
-  occurred and recovery clears it without prompt-cache thrash. The
-  same principle still needs to land on `store()` / autoCapture — see
-  the `store-quota-silent-drop` issue.
+- **The host builds a context engine per turn.** Anything that has to outlive a
+  turn belongs to `MemoryWorkspace` or `TurnLedgers`, keyed by session.
+
+- **Database changes are additive** as long as rollback to an earlier release is
+  promised. 0.5.5 opens a 0.6 database because new tables are ignored and
+  `SCHEMA_VERSION` did not change.

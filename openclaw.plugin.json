@@ -1,7 +1,7 @@
 {
   "id": "formative-memory",
   "name": "Formative Memory",
-  "version": "0.5.5",
+  "version": "0.6.0",
   "kind": [
     "memory",
     "context-engine"
@@ -9,7 +9,15 @@
   "description": "Self-optimizing memory that strengthens relevant context through use, builds associations, and consolidates during sleep.",
   "commandAliases": [
     {
+      "name": "memory-status",
+      "kind": "runtime-slash"
+    },
+    {
       "name": "memory-sleep",
+      "kind": "runtime-slash"
+    },
+    {
+      "name": "memory-reembed",
       "kind": "runtime-slash"
     },
     {
@@ -28,11 +36,25 @@
       "memory_get",
       "memory_feedback",
       "memory_browse"
+    ],
+    "conversationAccess": [
+      "read"
     ]
   },
+  "toolMetadata": {
+    "memory_store": {
+      "loading": "always"
+    },
+    "memory_search": {
+      "loading": "always"
+    }
+  },
   "activation": {
+    "onStartup": true,
     "onCommands": [
+      "memory-status",
       "memory-sleep",
+      "memory-reembed",
       "memory-migrate",
       "memory-cleanup"
     ],
@@ -79,7 +101,12 @@
         "properties": {
           "notification": {
             "type": "string",
-            "enum": ["all", "errors", "none"],
+            "enum": [
+              "off",
+              "errors",
+              "summary",
+              "detailed"
+            ],
             "default": "errors"
           },
           "errorNotification": {
@@ -94,7 +121,12 @@
         "properties": {
           "notification": {
             "type": "string",
-            "enum": ["all", "errors", "none"],
+            "enum": [
+              "off",
+              "errors",
+              "summary",
+              "detailed"
+            ],
             "default": "errors"
           },
           "errorNotification": {
@@ -107,10 +139,12 @@
         "type": "string"
       },
       "autoCapture": {
-        "type": "boolean"
+        "type": "boolean",
+        "default": true
       },
       "autoRecall": {
-        "type": "boolean"
+        "type": "boolean",
+        "default": true
       },
       "verbose": {
         "type": "boolean"
@@ -128,11 +162,11 @@
     "embedding.provider": {
       "label": "Embedding Provider",
       "placeholder": "auto",
-      "help": "Embedding provider to use. \"auto\" selects the best available provider based on configured API keys. Stored memory text is sent to this provider to produce vectors; new recall queries are also embedded."
+      "help": "Embedding provider to use. \"auto\" tries OpenAI, then Gemini, then providers registered in OpenClaw. Stored memory text and recall queries are sent to this provider to produce vectors."
     },
     "embedding.model": {
       "label": "Embedding Model",
-      "help": "Override the provider's default embedding model"
+      "help": "Override the provider's default embedding model. Requires an explicit provider."
     },
     "dbPath": {
       "label": "Database Path",
@@ -141,7 +175,7 @@
     },
     "autoCapture": {
       "label": "Auto-Capture",
-      "help": "Automatically capture conversation turns for memory extraction. When enabled, recent user/assistant text is sent to the configured LLM provider after each turn. Disable to require explicit memory_store calls."
+      "help": "Extract durable facts from conversations. When enabled, recent user/assistant text is sent to a language model after each turn. Disable to require explicit memory_store calls."
     },
     "autoRecall": {
       "label": "Auto-Recall",
@@ -157,8 +191,18 @@
       "advanced": true
     },
     "requireEmbedding": {
-      "label": "Require Embedding",
-      "help": "When true (default), the plugin requires a working embedding provider. Set to false for BM25-only fallback — keeps all memory text local and avoids sending it to an embedding provider.",
+      "label": "Use Embeddings",
+      "help": "When true (default), memories get vectors for semantic search. Set to false for keyword-only search: no memory text or query is sent to an embedding provider.",
+      "advanced": true
+    },
+    "llm.provider": {
+      "label": "Background Model Provider",
+      "help": "Call this provider directly with an API key for fact extraction and merging. When empty, OpenClaw's utility model is used.",
+      "advanced": true
+    },
+    "llm.model": {
+      "label": "Background Model",
+      "help": "Model to use with the background model provider.",
       "advanced": true
     }
   }

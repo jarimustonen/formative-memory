@@ -10,7 +10,7 @@ cd formative-memory
 pnpm install
 ```
 
-Requires **Node.js >= 22.12.0** and **pnpm 10.x**.
+Requires **Node.js 24.16 or newer** and **pnpm 12** (`corepack enable` picks the right version).
 
 ## Development
 
@@ -21,6 +21,7 @@ pnpm test:watch       # Run tests in watch mode
 pnpm lint             # Lint with oxlint
 pnpm format:check     # Check formatting with oxfmt
 pnpm check            # Full check (format + typecheck + lint)
+pnpm test:host        # Try the built plugin in a real, disposable OpenClaw
 ```
 
 ## Code Style
@@ -34,8 +35,9 @@ Please run `pnpm check` before submitting a PR to catch formatting, type, and li
 
 1. Fork the repo and create a branch from `main`
 2. Make your changes
-3. Run `pnpm check` and `pnpm test` to verify everything passes
-4. Open a pull request with a clear description of the change
+3. Run `pnpm check` and `pnpm test`, and `pnpm build && pnpm test:host` if you touched the OpenClaw integration
+4. Add a line to `CHANGELOG.md` if users will notice the change
+5. Open a pull request with a clear description of the change
 
 Keep PRs focused — one logical change per PR makes review easier.
 

@@ -7,9 +7,10 @@ Formative Memory is an OpenClaw plugin that gives your agent long-term memory mo
 Over time, raw facts combine into richer structures: merged summaries, connected associations, and deeper understanding.
 
 [![npm version](https://img.shields.io/npm/v/formative-memory)](https://www.npmjs.com/package/formative-memory)
+[![CI](https://github.com/jarimustonen/formative-memory/actions/workflows/ci.yml/badge.svg)](https://github.com/jarimustonen/formative-memory/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue)
-![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.12-green)
+![TypeScript](https://img.shields.io/badge/TypeScript-7.x-blue)
+![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A524.16-green)
 
 ---
 
@@ -138,46 +139,81 @@ merged summaries, connected associations, and deeper understanding.
 
 ## Quick Start
 
-Install the plugin:
+Requires OpenClaw 2026.10.5 or newer. Tested on 2026.10.5, 2026.12.7 and
+2026.12.21.
 
 ```bash
 openclaw plugins install formative-memory
 ```
 
-This installs from npm, enables the plugin, and assigns it the memory
-slot automatically. Restart the gateway to load the plugin.
+This enables the plugin and gives it the memory and context engine slots.
+Then check that `openclaw.json` has these settings:
 
-That's it. The plugin works out of the box:
+```json
+{
+  "plugins": {
+    "slots": {
+      "memory": "formative-memory",
+      "contextEngine": "formative-memory"
+    },
+    "entries": {
+      "formative-memory": {
+        "enabled": true,
+        "hooks": { "allowConversationAccess": true }
+      },
+      "memory-core": { "enabled": false },
+      "active-memory": { "enabled": false }
+    }
+  }
+}
+```
 
-- **Auto-capture** records conversations for consolidation
-- **Auto-recall** surfaces relevant memories before every response
-- **Consolidation** runs automatically to maintain memory quality
-- **Startup tasks** (migrating existing memory files, scrubbing legacy
-  memory instructions from `AGENTS.md`, backfilling embeddings)
-  run automatically at gateway boot
+- **`contextEngine`** is what puts memories into the prompt and captures
+  conversations. Without it only the memory tools work.
+- **`allowConversationAccess`** lets the nightly consolidation run. OpenClaw
+  blocks the hook it needs (`before_agent_reply`) for plugins that are not
+  bundled. Recent hosts can also grant it when you approve the plugin's
+  capabilities at install time.
+- **`memory-core`** has to be off: before OpenClaw 2026.12 it otherwise takes
+  over `memory_search`.
 
-No configuration needed — sensible defaults are built in.
+If you use `plugins.allow`, add `formative-memory` to it.
 
-> **Security: plugin allowlist.** OpenClaw logs a warning if
-> `plugins.allow` is empty — non-bundled plugins auto-load without
-> validation. To silence it and restrict loading to trusted plugins,
-> add an explicit allowlist in `openclaw.json`:
->
-> ```json
-> {
->   "plugins": {
->     "allow": ["formative-memory"]
->   }
-> }
-> ```
+Restart the gateway and send `/memory-status`. It should say
+`Search: semantic and keyword`, and after your first conversation
+`Last turn recorded` shows a time.
 
-> **Multi-agent setups:** API key resolution is delegated to the
-> OpenClaw SDK's `resolveApiKeyForProvider`, which handles auth
-> profiles, multi-agent resolution, and credential precedence
-> internally. The plugin resolves keys lazily — if the runtime
-> context (`agentDir`) is not yet available at boot (e.g. during
-> heartbeat), resolution defers until the first tool call or service
-> start provides it.
+An OpenAI or Gemini API key is needed for semantic search; see
+[API keys](#api-keys). Everything else has a default.
+
+### Upgrading from 0.5.5
+
+The database is upgraded in place. Memories, associations, strengths and
+existing vectors stay as they are, and memories that never got a vector get one
+in the background.
+
+1. Stop the gateway and copy `~/.openclaw/memory/associative` somewhere safe.
+2. Install the new version and check the settings above. If
+   `plugins.slots.contextEngine` is `associative-memory`, change it to
+   `formative-memory`.
+3. Start the gateway and send `/memory-status`.
+
+To go back, install 0.5.5 again. It can open the upgraded database.
+[CHANGELOG.md](CHANGELOG.md) lists the settings whose meaning changed.
+
+## Commands
+
+| Command | What it does |
+|---------|--------------|
+| `/memory-status` | Shows whether semantic search works, what is waiting, and when memory was last updated |
+| `/memory-sleep` | Runs consolidation now |
+| `/memory-reembed` | Replaces all vectors, for example after changing the embedding model |
+| `/memory-migrate` | Imports memory-core files again |
+| `/memory-cleanup` | Removes file-based memory instructions from `AGENTS.md` again |
+
+On its first start the plugin imports existing memory-core files and removes
+file-based memory instructions from the workspace's `AGENTS.md`, leaving the
+original in `AGENTS.md.pre-formative-memory`.
 
 ## Memory Tools
 
@@ -230,27 +266,34 @@ Configuration goes in `openclaw.json` under the plugin entry:
 |-----|---------|-------------|
 | `autoRecall` | `true` | Inject relevant memories into context before every response |
 | `autoCapture` | `true` | Automatically capture conversations for consolidation |
-| `requireEmbedding` | `true` | Require a working embedding provider. Set `false` to allow BM25-only fallback |
-| `embedding.provider` | `"auto"` | Embedding provider: `auto`, `openai`, `gemini`. Additional providers (`voyage`, `mistral`, `ollama`, `local`) are also accepted when memory-core embedding adapters are installed as a fallback registry |
-| `embedding.model` | — | Override the provider's default embedding model. Only takes effect with an explicit `embedding.provider` — ignored in `"auto"` mode to avoid passing a provider-specific model name to the wrong provider |
+| `requireEmbedding` | `true` | Use embeddings. `false` means keyword search only, and no text is sent to an embedding provider |
+| `embedding.provider` | `"auto"` | `auto`, `openai`, `gemini`, or the id of any embedding provider registered in OpenClaw, such as `ollama` or `lmstudio` |
+| `embedding.model` | — | Embedding model. Needs an explicit `embedding.provider` |
+| `llm.provider` | — | Provider to call directly for fact extraction and merging: `anthropic`, `openai`, `google`, `deepseek`, or an OpenAI-compatible one from `models.providers`. By default OpenClaw's utility model does this work |
+| `llm.model` | — | Model for `llm.provider` |
 | `dbPath` | `~/.openclaw/memory/associative` | SQLite database location |
 | `verbose` | `false` | Enable debug logging |
-| `consolidation.notification` | `"errors"` | Notification after nightly consolidation: `"off"` (silent), `"errors"` (errors only), `"summary"` (LLM-generated), or `"detailed"` (raw technical report) |
+| `consolidation.notification` | `"errors"` | Message after nightly consolidation: `"off"`, `"errors"` (only problems, including embeddings that keep failing), `"summary"` (LLM-written), or `"detailed"` (technical report) |
 | `consolidation.errorNotification` | `true` | Whether to notify on consolidation errors. Set `false` to suppress error messages even when notification level would show them |
 | `temporal.notification` | `"errors"` | Notification after temporal transitions (15:00 daily): `"off"`, `"errors"`, `"summary"`, or `"detailed"` |
 | `temporal.errorNotification` | `true` | Whether to notify on temporal transition errors. Same behavior as `consolidation.errorNotification` |
 | `logQueries` | `false` | Include raw query text in debug logs (disabled by default for privacy) |
 
-The `"auto"` provider selects the best available embedding provider from
-your configured API keys. When `requireEmbedding` is `true` (the
-default), the plugin will not start without a working embedding provider.
-Set it to `false` to allow graceful degradation to keyword-only search.
+### When embeddings fail
 
-> **We strongly recommend configuring an OpenAI or Google API key for
-> embeddings.** Without embeddings, memory search operates in keyword-only
-> (BM25) mode which cannot match paraphrases, synonyms, or typos. For
-> example, searching for "shipping date" will not find a memory about
-> "release deadline". Embeddings dramatically improve recall quality.
+Memory keeps working when the embedding provider is down, out of credit or not
+configured:
+
+- New memories are stored and found by keyword. Their vectors are added
+  automatically once the provider works again.
+- The agent is told that search is keyword-only, so that it does not take a
+  missing result as proof.
+- If memories are still without a vector after the nightly consolidation, you
+  get a message with the reason.
+
+Keyword search does not match paraphrases, synonyms or typos: "shipping date"
+will not find "release deadline". It is a fallback, or a choice if you want
+nothing to leave your machine for search (`requireEmbedding: false`).
 
 ### Salience Profile
 
@@ -281,55 +324,43 @@ output format.
 
 ### API Keys
 
-API key resolution is delegated to the OpenClaw SDK's
-`resolveApiKeyForProvider`, which handles auth profiles, env vars,
-OAuth, and multi-agent resolution internally. Configure a profile
-under the standard OpenClaw setup:
+Embeddings need an **API key**. A ChatGPT subscription login does not work for
+them, even if your agent chats through it. The plugin looks for a key in this
+order:
 
-```json
-{
-  "version": 1,
-  "profiles": {
-    "openai:default": { "type": "api_key", "key": "sk-..." },
-    "google:default": { "type": "api_key", "key": "AIza..." }
-  }
-}
-```
+1. the auth profile `openai:default` (or `google:default`), if it is an API key
+2. other API-key profiles for the provider in `auth.profiles`
+3. the environment (`OPENAI_API_KEY`, `GEMINI_API_KEY`) and `models.providers`
 
-The `openai:default` and `google:default` profile names are picked up
-automatically. If you have multiple profiles for the same provider
-(e.g. `openai:work` and `openai:personal`), the plugin warns and picks
-the first one — add a `:default` profile to select explicitly.
+A subscription in `auth.order` is skipped, so it can stay first for chat.
 
-### Provider pinning
+`models.providers.openai.baseUrl` is respected, so an OpenAI-compatible
+embeddings server also works.
 
-The plugin pins the selected provider and model to the database on
-first successful resolution. On subsequent runs, the same provider and
-model are used regardless of `embedding.provider` in config — this
-prevents silent drift that would corrupt the vector store when a
-different provider (producing different-dimension vectors) takes over.
+### Changing the embedding provider
 
-If you intentionally want to switch providers or models for an
-existing database, you must re-embed all memories via migration.
-Attempting to change the configured provider mid-life produces a
-clear error at startup rather than silent corruption.
+Vectors from different models cannot be compared, so a database stays with the
+provider and model that made its first vector. If the configuration asks for
+another one, search uses keywords only and `/memory-status` says why. Run
+`/memory-reembed` to replace the vectors.
+
+Databases made with Gemini's retired `text-embedding-004` need this once.
+
+### Several agents
+
+The memory belongs to OpenClaw's default agent. Other agents on the same host
+neither see it nor write to it.
 
 ## Disabling Overlapping Memory Features
 
-OpenClaw ships with built-in memory features that overlap with this
-plugin. We recommend disabling them to avoid redundant injection and
-conflicting memory writes:
+OpenClaw has memory features of its own that overlap with this plugin. The
+settings in [Quick Start](#quick-start) turn off the first two. The third is an
+internal hook:
 
 ```json
 {
-  "plugins": {
-    "entries": {
-      "active-memory": { "enabled": false },
-      "memory-core": { "enabled": false }
-    }
-  },
   "hooks": {
-    "session-memory": { "enabled": false }
+    "internal": { "entries": { "session-memory": { "enabled": false } } }
   }
 }
 ```
@@ -337,7 +368,7 @@ conflicting memory writes:
 | Feature | Why disable |
 |---------|-------------|
 | **Active Memory** | OpenClaw's built-in proactive recall. Runs a sub-agent that queries our `memory_search` before each reply, then injects a summary alongside our own context injection — same memories appear twice. The plugin auto-detects Active Memory and reduces recall limits (8→5, 5→3, 2→1) as mitigation |
-| **memory-core** | The built-in file-based memory plugin. Only one memory slot can be active; this plugin replaces it |
+| **memory-core** | The built-in file-based memory plugin, which this one replaces. Left on, its nightly job keeps running, and before OpenClaw 2026.12 its `memory_search` hides ours |
 | **session-memory** | An internal hook that writes `memory/YYYY-MM-DD.md` files on `/new` and `/reset`. These files are not used by this plugin and create unnecessary disk writes |
 
 If Active Memory is left enabled, the plugin logs a warning at startup
@@ -350,9 +381,7 @@ Disabling is the cleaner approach.
 OpenClaw Runtime
     |
     |-- Context Engine --- assemble() -> association-augmented recall
-    |   (budget-aware)     afterTurn() -> provenance + auto-capture
-    |                      cancelExtractions() -> abort in-flight tasks
-    |                      dispose() -> await tasks, reset caches
+    |   (budget-aware)     commitTurn() -> provenance + auto-capture
     |
     |-- Memory Tools ----- memory_store    - create memory
     |   (agent-initiated)  memory_search   - hybrid search
@@ -367,14 +396,12 @@ OpenClaw Runtime
 **Storage:** SQLite with FTS5 for full-text search. Single file, no
 external services.
 
-**Embedding:** Standalone fetch-based clients for OpenAI and Gemini
-read keys from `auth-profiles.json`. Additional providers (Voyage,
-Mistral, Ollama, local) resolve through memory-core's embedding
-adapter registry when installed. Circuit breaker with graceful fallback
-to keyword-only search when `requireEmbedding` is `false`.
+**Embedding:** OpenAI and Gemini directly, other providers through OpenClaw's
+embedding registry. When they fail, search falls back to keywords and missing
+vectors are added later.
 
-**Consolidation LLM:** Uses Anthropic (Claude) or OpenAI for memory
-merging. Runs only during consolidation, not during normal chat.
+**Language model:** OpenClaw's utility model by default, for extracting facts
+after a turn and merging duplicates at night.
 
 ## Trust & Security
 
@@ -392,8 +419,10 @@ This plugin sends conversation text to the LLM and embedding providers
 you configure in OpenClaw. Be aware of what leaves your machine:
 
 - **Auto-capture (`autoCapture`, default `true`)** — at the end of each
-  agent turn, recent user/assistant text is sent to the configured LLM
-  provider for memory extraction.
+  agent turn, recent user/assistant text (at most 4,000 characters) is sent to
+  OpenClaw's utility model, or to `llm.provider` if set, for memory extraction.
+  Until that succeeds, for about five hours at most, the text is kept in the
+  database.
 - **Embeddings** — every stored memory is sent to your configured
   embedding provider (OpenAI / Google / etc.) to produce vectors. New
   recall queries are also embedded.
@@ -409,8 +438,8 @@ search indices.
 To minimize external exposure:
 
 - Set `autoCapture: false` to require explicit `memory_store` calls.
-- Set `requireEmbedding: false` to fall back to BM25-only search and
-  avoid sending text to an embedding provider altogether.
+- Set `requireEmbedding: false` for keyword-only search: no text is sent to an
+  embedding provider.
 - Choose a provider whose data-retention policy you trust, or run a
   local OpenAI-compatible endpoint.
 - Keep `logQueries: false` (the default) if logs may be shared.
@@ -443,9 +472,9 @@ Enable debug logging:
 
 | Level | What |
 |-------|------|
-| **info** | Memory stored, memories injected into context, circuit breaker state changes |
+| **info** | Memories stored, backfill and consolidation results, circuit breaker state changes |
 | **debug** | Search results, embedding fallback reasons, cache hit/miss, consolidation timing |
-| **warn** | Circuit breaker opening (degraded to keyword-only), recall failures |
+| **warn** | Embedding failures (degraded to keyword-only), recall failures |
 
 All log lines are prefixed with `[formative-memory] [level]` for easy
 filtering. Query text is never included in logs by default — set
@@ -461,20 +490,14 @@ filtering. Query text is never included in logs by default — set
 ## Development
 
 ```bash
-pnpm install          # Install dependencies
-pnpm build            # Build (tsdown)
-pnpm test             # Unit tests (src/**/*.test.ts)
-pnpm test:integration # Integration harness against pinned OpenClaw SDK
-pnpm test:all         # Both
-pnpm lint             # Lint (oxlint)
-pnpm check            # Full check (format + typecheck + lint)
+pnpm install      # Install dependencies
+pnpm check        # Formatting, types and lint
+pnpm test         # Unit tests
+pnpm build        # Build
+pnpm test:host    # The packed plugin in a real, disposable OpenClaw
 ```
 
-The integration harness boots the plugin through OpenClaw's real
-`capturePluginRegistration` to catch host-contract drift; see
-[`docs/integration-test-strategy.md`](docs/integration-test-strategy.md).
-
-Requires Node.js >= 22.12.0, pnpm 10.x.
+See [Testing](docs/testing.md). Requires Node.js 24.16 or newer and pnpm 12.
 
 ## Contributing
 

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { existsSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import type { ImportSegment, PrepareResult } from "./import-preprocess.ts";
 import { prepareImport } from "./import-preprocess.ts";
-import { buildExtractionPrompt, parseExtractionResponse } from "./context-engine.ts";
+import { buildExtractionPrompt, parseExtractionResponse } from "./fact-extraction.ts";
 import { TemporalStateGuard, type TemporalState } from "./types.ts";
 
 // -- Types --

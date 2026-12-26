@@ -20,15 +20,15 @@
 
 import type { NotificationLevel } from "./config.ts";
 import type { ConsolidationResult, ConsolidationSummary } from "./consolidation.ts";
-import { callLlm, type LlmCallerConfig } from "./llm-caller.ts";
+import type { LlmCall } from "./llm.ts";
 import type { Logger } from "./logger.ts";
 import { nullLogger } from "./logger.ts";
 
 export type NotificationContext = {
   /** Notification level from config. */
   level: NotificationLevel;
-  /** LLM config for summary generation. Null = no LLM available. */
-  llmConfig: LlmCallerConfig | null;
+  /** Used to write the summary. */
+  llm: LlmCall | null;
   /** Bot persona hint for the LLM summary (e.g. "friendly assistant named Kisu"). */
   personaHint?: string;
   logger?: Logger;
@@ -140,7 +140,7 @@ export async function formatTemporalNotification(
   }
 
   // level === "summary"
-  if (!ctx.llmConfig) {
+  if (!ctx.llm) {
     log.debug("temporal-notification: no LLM config, falling back to short message");
     return count > 0 ? TEMPORAL_FALLBACK_MESSAGE : null;
   }
@@ -152,7 +152,7 @@ export async function formatTemporalNotification(
 
   try {
     const prompt = buildTemporalSummaryPrompt(count, ctx.personaHint);
-    const text = await callLlm(prompt, { ...ctx.llmConfig, maxTokens: 256, timeoutMs: 15_000 });
+    const text = await ctx.llm(prompt, { maxTokens: 1024, timeoutMs: 30_000 });
     return text.trim();
   } catch (err) {
     log.warn(
@@ -165,6 +165,33 @@ export async function formatTemporalNotification(
 const TEMPORAL_FALLBACK_MESSAGE = "Temporal memory review complete.";
 const FALLBACK_MESSAGE = "Memory maintenance complete.";
 
+// -- Pending vectors --
+
+/**
+ * Tell the user when memories have been waiting for a vector over a whole
+ * nightly run. This is what makes a long embedding outage visible: everything
+ * else keeps working in keyword-only mode.
+ */
+export function formatPendingVectorsNotice(
+  pending: number,
+  lastError: string | null,
+  ctx: ErrorNotificationContext,
+): string | null {
+  if (pending === 0 || ctx.notification === "off" || !ctx.errorNotification) return null;
+  const count = pending === 1 ? "1 memory is" : `${pending} memories are`;
+  const reason = lastError ? ` Last error: ${lastError.slice(0, 200)}` : "";
+  return `${count} stored but can only be found by keyword, because embeddings are failing.${reason} I'll keep retrying; /memory-status shows the details.`;
+}
+
+/** Tell the user that duplicates pile up because the language model is unavailable. */
+export function formatMergeSkippedNotice(
+  mergeError: string | undefined,
+  ctx: ErrorNotificationContext,
+): string | null {
+  if (!mergeError || ctx.notification === "off" || !ctx.errorNotification) return null;
+  return `Duplicate memories were not merged, because the language model failed: ${mergeError.slice(0, 200)}`;
+}
+
 // -- Error notification formatting --
 
 const CONSOLIDATION_ERROR_SHORT = "Memory maintenance encountered an issue — I'll retry next cycle.";
@@ -172,7 +199,7 @@ const TEMPORAL_ERROR_SHORT = "Temporal memory review encountered an issue — I'
 
 export type ErrorNotificationContext = {
   /** Notification level from config (controls verbosity). */
-  level: NotificationLevel;
+  notification: NotificationLevel;
   /** Whether error notifications are enabled (default true). */
   errorNotification: boolean;
 };
@@ -192,9 +219,9 @@ export function formatConsolidationErrorNotification(
   error: unknown,
   ctx: ErrorNotificationContext,
 ): string | null {
-  if (ctx.level === "off" || !ctx.errorNotification) return null;
+  if (ctx.notification === "off" || !ctx.errorNotification) return null;
 
-  if (ctx.level === "detailed") {
+  if (ctx.notification === "detailed") {
     return `Memory consolidation failed: ${error instanceof Error ? error.message : String(error)}`;
   }
 
@@ -210,9 +237,9 @@ export function formatTemporalErrorNotification(
   error: unknown,
   ctx: ErrorNotificationContext,
 ): string | null {
-  if (ctx.level === "off" || !ctx.errorNotification) return null;
+  if (ctx.notification === "off" || !ctx.errorNotification) return null;
 
-  if (ctx.level === "detailed") {
+  if (ctx.notification === "detailed") {
     return `Temporal transitions failed: ${error instanceof Error ? error.message : String(error)}`;
   }
 
@@ -242,14 +269,14 @@ export async function formatConsolidationNotification(
   }
 
   // level === "summary"
-  if (!ctx.llmConfig) {
+  if (!ctx.llm) {
     log.debug("consolidation-notification: no LLM config, falling back to short message");
     return FALLBACK_MESSAGE;
   }
 
   try {
     const prompt = buildSummaryPrompt(result.summary, ctx.personaHint);
-    const text = await callLlm(prompt, { ...ctx.llmConfig, maxTokens: 256, timeoutMs: 15_000 });
+    const text = await ctx.llm(prompt, { maxTokens: 1024, timeoutMs: 30_000 });
     return text.trim();
   } catch (err) {
     log.warn(

@@ -21,7 +21,11 @@ The recall strategy that expands direct search results through association links
 
 ## Auto-capture
 
-The automatic extraction of durable facts from conversation turns. After each turn, the plugin sends the conversation exchange to an LLM which identifies facts worth remembering long-term. The extraction uses [chain-of-thought reasoning](#chain-of-thought-extraction) to filter out ephemeral details. Auto-capture runs asynchronously and does not block the agent's response.
+The automatic extraction of durable facts from conversation turns. After each turn, the plugin sends the conversation exchange to an LLM which identifies facts worth remembering long-term. The extraction uses [chain-of-thought reasoning](#chain-of-thought-extraction) to filter out ephemeral details. Auto-capture runs in the background; turns wait in the database until it succeeds.
+
+## Backfill
+
+Giving vectors to memories that were stored without one, because embeddings were failing at the time or the embedding model was changed. It runs in the background in bounded batches.
 
 ## Batch
 
@@ -41,7 +45,7 @@ Splitting a large text into smaller pieces for indexing. Memory-core uses mechan
 
 ## Consolidation
 
-A batch maintenance process analogous to biological sleep. Normal operation only creates memories and records observations. All strength updates, association changes, pruning, merging, and temporal transitions happen during consolidation, triggered with `/memory sleep`. See [How Memory Works](./how-memory-works.md) for the full consolidation pipeline.
+A batch maintenance process analogous to biological sleep. Normal operation only creates memories and records observations. All strength updates, association changes, pruning, merging, and temporal transitions happen during consolidation, run nightly or with `/memory-sleep`. See [How Memory Works](./how-memory-works.md) for the full consolidation pipeline.
 
 ## Content hash (content-addressable identity)
 
@@ -53,7 +57,7 @@ The gradual weakening of memory strength over time. Every consolidation cycle re
 
 ## Embedding
 
-A numerical representation of text as a list of numbers (a vector). Texts with similar meaning produce vectors that are close together in mathematical space, which allows the system to find memories by meaning rather than exact word matching. The plugin uses an external embedding service (e.g. OpenAI) to generate these vectors. If the service is unavailable, the system falls back to keyword-only search.
+A numerical representation of text as a list of numbers (a vector). Texts with similar meaning produce vectors that are close together in mathematical space, which allows the system to find memories by meaning rather than exact word matching. The plugin uses an external embedding service (e.g. OpenAI) to generate these vectors. If the service is unavailable, the system falls back to keyword-only search and adds the missing vectors later ([backfill](#backfill)).
 
 ## Enrichment
 

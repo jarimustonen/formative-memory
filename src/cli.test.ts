@@ -9,7 +9,7 @@ let tmpDir: string;
 let db: MemoryDatabase;
 
 function cli(args: string[]): string {
-  return execFileSync("npx", ["tsx", join(__dirname, "cli.ts"), ...args], {
+  return execFileSync(process.execPath, [join(import.meta.dirname, "cli.ts"), ...args], {
     encoding: "utf8",
     timeout: 10000,
   }).trim();

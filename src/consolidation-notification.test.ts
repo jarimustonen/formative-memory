@@ -4,6 +4,8 @@ import {
   buildSummaryPrompt,
   formatConsolidationNotification,
   formatConsolidationErrorNotification,
+  formatMergeSkippedNotice,
+  formatPendingVectorsNotice,
   formatTemporalDetailedReport,
   buildTemporalSummaryPrompt,
   formatTemporalNotification,
@@ -89,7 +91,7 @@ describe("formatConsolidationNotification", () => {
   it("returns null when level is off", async () => {
     const result = await formatConsolidationNotification(baseResult, {
       level: "off",
-      llmConfig: null,
+      llm: null,
     });
     expect(result).toBeNull();
   });
@@ -97,7 +99,7 @@ describe("formatConsolidationNotification", () => {
   it("returns null when level is errors (success path)", async () => {
     const result = await formatConsolidationNotification(baseResult, {
       level: "errors",
-      llmConfig: null,
+      llm: null,
     });
     expect(result).toBeNull();
   });
@@ -105,7 +107,7 @@ describe("formatConsolidationNotification", () => {
   it("returns detailed report when level is detailed", async () => {
     const result = await formatConsolidationNotification(baseResult, {
       level: "detailed",
-      llmConfig: null,
+      llm: null,
     });
     expect(result).toContain("Memory consolidation complete (142ms)");
     expect(result).toContain("Reinforced: 5");
@@ -113,38 +115,33 @@ describe("formatConsolidationNotification", () => {
 
   it("calls LLM and returns summary when level is summary", async () => {
     const mockCallLlm = vi.fn().mockResolvedValue("I tidied up my memories while you were away.");
-    vi.spyOn(await import("./llm-caller.ts"), "callLlm").mockImplementation(mockCallLlm);
 
     const result = await formatConsolidationNotification(baseResult, {
       level: "summary",
-      llmConfig: { provider: "anthropic", apiKey: "test-key" },
+      llm: mockCallLlm,
     });
 
     expect(mockCallLlm).toHaveBeenCalledOnce();
     expect(result).toBe("I tidied up my memories while you were away.");
 
-    vi.restoreAllMocks();
   });
 
   it("falls back to short message when LLM fails", async () => {
-    vi.spyOn(await import("./llm-caller.ts"), "callLlm").mockRejectedValue(
-      new Error("rate limit exceeded"),
-    );
+    const mockCallLlm = vi.fn().mockRejectedValue(new Error("rate limit exceeded"));
 
     const result = await formatConsolidationNotification(baseResult, {
       level: "summary",
-      llmConfig: { provider: "anthropic", apiKey: "test-key" },
+      llm: mockCallLlm,
     });
 
     expect(result).toBe("Memory maintenance complete.");
 
-    vi.restoreAllMocks();
   });
 
   it("falls back to short message when no LLM config available", async () => {
     const result = await formatConsolidationNotification(baseResult, {
       level: "summary",
-      llmConfig: null,
+      llm: null,
     });
 
     expect(result).toBe("Memory maintenance complete.");
@@ -152,18 +149,16 @@ describe("formatConsolidationNotification", () => {
 
   it("uses short timeout and token limit for LLM call", async () => {
     const mockCallLlm = vi.fn().mockResolvedValue("Done.");
-    vi.spyOn(await import("./llm-caller.ts"), "callLlm").mockImplementation(mockCallLlm);
 
     await formatConsolidationNotification(baseResult, {
       level: "summary",
-      llmConfig: { provider: "anthropic", apiKey: "test-key" },
+      llm: mockCallLlm,
     });
 
     const config = mockCallLlm.mock.calls[0][1];
-    expect(config.maxTokens).toBe(256);
-    expect(config.timeoutMs).toBe(15_000);
+    expect(config.maxTokens).toBe(1024);
+    expect(config.timeoutMs).toBe(30_000);
 
-    vi.restoreAllMocks();
   });
 });
 
@@ -194,63 +189,61 @@ describe("formatTemporalNotification", () => {
   // See comment above for the full level → behavior table.
 
   it("returns null when level is off", async () => {
-    const result = await formatTemporalNotification(3, { level: "off", llmConfig: null });
+    const result = await formatTemporalNotification(3, { level: "off", llm: null });
     expect(result).toBeNull();
   });
 
   it("returns null when level is errors (success path)", async () => {
-    const result = await formatTemporalNotification(3, { level: "errors", llmConfig: null });
+    const result = await formatTemporalNotification(3, { level: "errors", llm: null });
     expect(result).toBeNull();
   });
 
   it("returns detailed report when level is detailed", async () => {
-    const result = await formatTemporalNotification(3, { level: "detailed", llmConfig: null });
+    const result = await formatTemporalNotification(3, { level: "detailed", llm: null });
     expect(result).toBe("Temporal transitions: 3 updated.");
   });
 
   it("returns null for summary when count is zero and LLM available", async () => {
+    const mockCallLlm = vi.fn();
     const result = await formatTemporalNotification(0, {
       level: "summary",
-      llmConfig: { provider: "anthropic", apiKey: "test-key" },
+      llm: mockCallLlm,
     });
     expect(result).toBeNull();
   });
 
   it("calls LLM for summary when count > 0", async () => {
     const mockCallLlm = vi.fn().mockResolvedValue("Some events have arrived!");
-    vi.spyOn(await import("./llm-caller.ts"), "callLlm").mockImplementation(mockCallLlm);
 
     const result = await formatTemporalNotification(2, {
       level: "summary",
-      llmConfig: { provider: "anthropic", apiKey: "test-key" },
+      llm: mockCallLlm,
     });
 
     expect(mockCallLlm).toHaveBeenCalledOnce();
     expect(result).toBe("Some events have arrived!");
 
-    vi.restoreAllMocks();
   });
 
   it("falls back on LLM failure", async () => {
-    vi.spyOn(await import("./llm-caller.ts"), "callLlm").mockRejectedValue(new Error("timeout"));
+    const mockCallLlm = vi.fn().mockRejectedValue(new Error("timeout"));
 
     const result = await formatTemporalNotification(2, {
       level: "summary",
-      llmConfig: { provider: "anthropic", apiKey: "test-key" },
+      llm: mockCallLlm,
     });
 
     expect(result).toBe("Temporal memory review complete.");
 
-    vi.restoreAllMocks();
   });
 
   it("falls back to short message when no LLM config and count > 0", async () => {
-    const result = await formatTemporalNotification(3, { level: "summary", llmConfig: null });
+    const result = await formatTemporalNotification(3, { level: "summary", llm: null });
     expect(result).toBe("Temporal memory review complete.");
   });
 
   it("returns null when no LLM config and count is 0", async () => {
-    const result = await formatTemporalNotification(0, { level: "summary", llmConfig: null });
+    const result = await formatTemporalNotification(0, { level: "summary", llm: null });
     expect(result).toBeNull();
   });
 });
@@ -262,7 +255,7 @@ describe("formatConsolidationErrorNotification", () => {
 
   it("returns null when level is off", () => {
     const result = formatConsolidationErrorNotification(testError, {
-      level: "off",
+      notification: "off",
       errorNotification: true,
     });
     expect(result).toBeNull();
@@ -270,7 +263,7 @@ describe("formatConsolidationErrorNotification", () => {
 
   it("returns concise message when level is errors", () => {
     const result = formatConsolidationErrorNotification(testError, {
-      level: "errors",
+      notification: "errors",
       errorNotification: true,
     });
     expect(result).toBe("Memory maintenance encountered an issue — I'll retry next cycle.");
@@ -278,7 +271,7 @@ describe("formatConsolidationErrorNotification", () => {
 
   it("returns concise message when level is summary", () => {
     const result = formatConsolidationErrorNotification(testError, {
-      level: "summary",
+      notification: "summary",
       errorNotification: true,
     });
     expect(result).toBe("Memory maintenance encountered an issue — I'll retry next cycle.");
@@ -286,7 +279,7 @@ describe("formatConsolidationErrorNotification", () => {
 
   it("returns full error details when level is detailed", () => {
     const result = formatConsolidationErrorNotification(testError, {
-      level: "detailed",
+      notification: "detailed",
       errorNotification: true,
     });
     expect(result).toBe("Memory consolidation failed: database locked");
@@ -294,7 +287,7 @@ describe("formatConsolidationErrorNotification", () => {
 
   it("returns null when errorNotification is false", () => {
     const result = formatConsolidationErrorNotification(testError, {
-      level: "detailed",
+      notification: "detailed",
       errorNotification: false,
     });
     expect(result).toBeNull();
@@ -302,7 +295,7 @@ describe("formatConsolidationErrorNotification", () => {
 
   it("handles non-Error objects", () => {
     const result = formatConsolidationErrorNotification("string error", {
-      level: "detailed",
+      notification: "detailed",
       errorNotification: true,
     });
     expect(result).toBe("Memory consolidation failed: string error");
@@ -314,7 +307,7 @@ describe("formatTemporalErrorNotification", () => {
 
   it("returns null when level is off", () => {
     const result = formatTemporalErrorNotification(testError, {
-      level: "off",
+      notification: "off",
       errorNotification: true,
     });
     expect(result).toBeNull();
@@ -322,7 +315,7 @@ describe("formatTemporalErrorNotification", () => {
 
   it("returns concise message when level is summary", () => {
     const result = formatTemporalErrorNotification(testError, {
-      level: "summary",
+      notification: "summary",
       errorNotification: true,
     });
     expect(result).toBe("Temporal memory review encountered an issue — I'll retry next cycle.");
@@ -330,7 +323,7 @@ describe("formatTemporalErrorNotification", () => {
 
   it("returns full error details when level is detailed", () => {
     const result = formatTemporalErrorNotification(testError, {
-      level: "detailed",
+      notification: "detailed",
       errorNotification: true,
     });
     expect(result).toBe("Temporal transitions failed: connection timeout");
@@ -338,9 +331,31 @@ describe("formatTemporalErrorNotification", () => {
 
   it("returns null when errorNotification is false", () => {
     const result = formatTemporalErrorNotification(testError, {
-      level: "summary",
+      notification: "summary",
       errorNotification: false,
     });
     expect(result).toBeNull();
+  });
+});
+
+describe("problems found by a consolidation that otherwise succeeded", () => {
+  const on = { notification: "errors", errorNotification: true } as const;
+  const muted = { notification: "errors", errorNotification: false } as const;
+  const off = { notification: "off", errorNotification: true } as const;
+
+  it("reports memories that cannot get a vector", () => {
+    const notice = formatPendingVectorsNotice(3, "429 no credit", on);
+    expect(notice).toContain("3 memories are stored");
+    expect(notice).toContain("429 no credit");
+    expect(formatPendingVectorsNotice(1, null, on)).toContain("1 memory is stored");
+    expect(formatPendingVectorsNotice(0, "429", on)).toBeNull();
+    expect(formatPendingVectorsNotice(3, "429", muted)).toBeNull();
+    expect(formatPendingVectorsNotice(3, "429", off)).toBeNull();
+  });
+
+  it("reports duplicates that could not be merged", () => {
+    expect(formatMergeSkippedNotice("no model", on)).toContain("no model");
+    expect(formatMergeSkippedNotice(undefined, on)).toBeNull();
+    expect(formatMergeSkippedNotice("no model", muted)).toBeNull();
   });
 });

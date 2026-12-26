@@ -116,6 +116,18 @@ CREATE TABLE IF NOT EXISTS memory_aliases (
   reason TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+
+-- Conversation turns the host has handed over, keyed by its advancement key so
+-- a retried turn is recorded once. capture_text holds the turn until facts have
+-- been extracted from it, so an outage or restart does not lose them.
+-- Added in 0.6.0; older versions ignore the table.
+CREATE TABLE IF NOT EXISTS committed_turns (
+  turn_key TEXT PRIMARY KEY,
+  committed_at TEXT NOT NULL,
+  capture_text TEXT,
+  capture_attempts INTEGER NOT NULL DEFAULT 0,
+  capture_after TEXT
+);
 `;
 
 export type MemoryRow = {
@@ -151,6 +163,9 @@ export type AttributionRow = {
   updated_at: string | null;
   reinforcement_applied: number;
 };
+
+const NEEDS_EMBEDDING = "(e.id IS NULL OR (? IS NOT NULL AND length(e.embedding) != ? * 4))";
+const needsEmbeddingArgs = (dimensions: number | null) => [dimensions, dimensions];
 
 export class MemoryDatabase {
   private db: DatabaseSync;
@@ -224,6 +239,10 @@ export class MemoryDatabase {
     return this.db.prepare("SELECT key, value FROM state").all() as Array<{ key: string; value: string }>;
   }
 
+  deleteState(key: string): void {
+    this.db.prepare("DELETE FROM state WHERE key = ?").run(key);
+  }
+
   setState(key: string, value: string): void {
     this.db.prepare("INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)").run(key, value);
   }
@@ -269,8 +288,23 @@ export class MemoryDatabase {
     );
   }
 
+  /** Full id for a full id or an unambiguous prefix, otherwise null. */
+  resolveMemoryId(idOrPrefix: string): string | null {
+    const rows = this.db
+      .prepare("SELECT id FROM memories WHERE substr(id, 1, ?) = ? LIMIT 2")
+      .all(idOrPrefix.length, idOrPrefix) as Array<{ id: string }>;
+    return rows.length === 1 ? rows[0].id : null;
+  }
+
   getAllMemories(): MemoryRow[] {
     return this.db.prepare("SELECT * FROM memories ORDER BY created_at DESC").all() as MemoryRow[];
+  }
+
+  getOldestMemoryDate(): string | null {
+    const row = this.db.prepare("SELECT MIN(created_at) AS at FROM memories").get() as {
+      at: string | null;
+    };
+    return row.at;
   }
 
   getWorkingMemories(): MemoryRow[] {
@@ -574,6 +608,112 @@ export class MemoryDatabase {
       map.set(row.id, row.strength);
     }
     return map;
+  }
+
+  /**
+   * Memories without a usable vector, strongest first. When `dimensions` is
+   * known, a vector of another length counts as missing: it cannot be compared
+   * with current queries.
+   */
+  getMemoriesNeedingEmbedding(limit: number, dimensions: number | null): MemoryRow[] {
+    return this.db
+      .prepare(
+        `SELECT m.* FROM memories m LEFT JOIN memory_embeddings e ON e.id = m.id
+         WHERE ${NEEDS_EMBEDDING}
+         ORDER BY m.strength DESC, m.created_at DESC
+         LIMIT ?`,
+      )
+      .all(...needsEmbeddingArgs(dimensions), limit) as MemoryRow[];
+  }
+
+  countMemoriesNeedingEmbedding(dimensions: number | null): number {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS c FROM memories m LEFT JOIN memory_embeddings e ON e.id = m.id
+         WHERE ${NEEDS_EMBEDDING}`,
+      )
+      .get(...needsEmbeddingArgs(dimensions)) as { c: number };
+    return row.c;
+  }
+
+  hasEmbeddings(): boolean {
+    return this.db.prepare("SELECT 1 FROM memory_embeddings LIMIT 1").get() !== undefined;
+  }
+
+  deleteAllEmbeddings(): void {
+    this.db.prepare("DELETE FROM memory_embeddings").run();
+  }
+
+  // -- Committed turns --
+
+  /** Record a turn. Returns false when the host already handed it over. */
+  insertCommittedTurn(turnKey: string, now: string, captureText: string | null): boolean {
+    const result = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO committed_turns (turn_key, committed_at, capture_text)
+         VALUES (?, ?, ?)`,
+      )
+      .run(turnKey, now, captureText);
+    return Number(result.changes) > 0;
+  }
+
+  /**
+   * Take the oldest turn that is due for fact extraction. It becomes due again
+   * at `retryAt` unless finishCapture() is called, so a crash only delays it.
+   */
+  claimCapture(
+    now: string,
+    retryAt: string,
+  ): { turnKey: string; text: string; attempts: number } | null {
+    const row = this.db
+      .prepare(
+        `UPDATE committed_turns SET capture_attempts = capture_attempts + 1, capture_after = ?
+         WHERE turn_key = (
+           SELECT turn_key FROM committed_turns
+           WHERE capture_text IS NOT NULL AND (capture_after IS NULL OR capture_after <= ?)
+           ORDER BY committed_at LIMIT 1
+         )
+         RETURNING turn_key, capture_text, capture_attempts`,
+      )
+      .get(retryAt, now) as
+      | { turn_key: string; capture_text: string; capture_attempts: number }
+      | undefined;
+    if (!row) return null;
+    return { turnKey: row.turn_key, text: row.capture_text, attempts: row.capture_attempts };
+  }
+
+  finishCapture(turnKey: string): void {
+    this.db
+      .prepare(
+        "UPDATE committed_turns SET capture_text = NULL, capture_after = NULL WHERE turn_key = ?",
+      )
+      .run(turnKey);
+  }
+
+  postponeCapture(turnKey: string, until: string): void {
+    this.db
+      .prepare("UPDATE committed_turns SET capture_after = ? WHERE turn_key = ?")
+      .run(until, turnKey);
+  }
+
+  getLastCommittedTurnAt(): string | null {
+    const row = this.db.prepare("SELECT MAX(committed_at) AS at FROM committed_turns").get() as {
+      at: string | null;
+    };
+    return row.at;
+  }
+
+  countPendingCaptures(): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS c FROM committed_turns WHERE capture_text IS NOT NULL")
+      .get() as { c: number };
+    return row.c;
+  }
+
+  deleteFinishedTurnsOlderThan(cutoff: string): void {
+    this.db
+      .prepare("DELETE FROM committed_turns WHERE capture_text IS NULL AND committed_at < ?")
+      .run(cutoff);
   }
 
   // -- FTS --

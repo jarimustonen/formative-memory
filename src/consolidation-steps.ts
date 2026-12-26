@@ -49,8 +49,15 @@ export const REINFORCE_NOTABLE_THRESHOLD = 0.3;
 
 // -- Step 0: Catch-up decay --
 
-/** Maximum catch-up cycles to prevent amnesia on very long gaps. */
-export const MAX_CATCHUP_CYCLES = 30;
+/**
+ * Cap on missed cycles that are made up for. A long gap means consolidation was
+ * broken, not that the memories went unused, so it must not cost a memory more
+ * than about half of its strength.
+ */
+export const MAX_CATCHUP_CYCLES = 7;
+
+/** Catch-up alone never takes a memory below this, which is above the prune limit. */
+export const CATCHUP_STRENGTH_FLOOR = 0.1;
 
 /**
  * Apply catch-up decay for missed consolidation cycles.
@@ -60,7 +67,7 @@ export const MAX_CATCHUP_CYCLES = 30;
  * after the last consolidation are not punished for old sleep debt.
  *
  * Uses pow() for efficiency instead of iterative loops.
- * Capped at MAX_CATCHUP_CYCLES to prevent amnesia.
+ * Capped at MAX_CATCHUP_CYCLES and floored at CATCHUP_STRENGTH_FLOOR.
  *
  * @param lastConsolidationMs Timestamp (ms) of last consolidation run, or null if never run.
  * @param nowMs Current time in ms (injectable for testing).
@@ -91,7 +98,10 @@ export function applyCatchUpDecay(
 
     const effectiveCycles = Math.min(cycles, MAX_CATCHUP_CYCLES);
     const factor = mem.consolidated ? DECAY_CONSOLIDATED : DECAY_WORKING;
-    const newStrength = mem.strength * Math.pow(factor, effectiveCycles);
+    const newStrength = Math.max(
+      mem.strength * Math.pow(factor, effectiveCycles),
+      Math.min(mem.strength, CATCHUP_STRENGTH_FLOOR),
+    );
     if (debug) {
       log.debug(
         `catch-up decay: "${preview(mem.content)}" ${mem.strength.toFixed(3)} → ${newStrength.toFixed(3)} (${effectiveCycles} cycles, ${mem.consolidated ? "consolidated" : "working"})`,
@@ -541,6 +551,7 @@ export function promoteWorkingToConsolidated(db: MemoryDatabase): number {
 export function provenanceGC(db: MemoryDatabase, cutoffDays = 30, log: Logger = nullLogger): number {
   const cutoffDate = new Date(Date.now() - cutoffDays * 24 * 60 * 60 * 1000).toISOString();
   const count = db.deleteExposuresOlderThan(cutoffDate);
+  db.deleteFinishedTurnsOlderThan(cutoffDate);
   if (count > 0) {
     log.debug(`gc: ${count} exposure rows older than ${cutoffDays}d removed`);
   }

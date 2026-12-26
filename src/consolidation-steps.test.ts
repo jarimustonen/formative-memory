@@ -120,6 +120,17 @@ describe("applyCatchUpDecay", () => {
     expect(powResult).toBeCloseTo(iterative, 10);
   });
 
+  it("does not let a long gap prune memories", () => {
+    insertMemory("used", 0.3, false);
+    insertMemory("faint", 0.07, false);
+    const longAgo = Date.now() - 200 * 24 * 60 * 60 * 1000;
+    applyCatchUpDecay(db, longAgo, Date.now());
+    applyDecay(db);
+    applyPruning(db);
+    expect(db.getMemory("used")!.strength).toBeCloseTo(0.3 * DECAY_WORKING ** 8, 3);
+    expect(db.getMemory("faint")!.strength).toBeCloseTo(0.07 * DECAY_WORKING);
+  });
+
   it("caps at MAX_CATCHUP_CYCLES", () => {
     const now = Date.now();
     insertMemory("mem-a", 0.8, true);

@@ -167,11 +167,9 @@ For example, a salience profile might emphasize health details, family relations
 
 The file is read with mtime-based caching (no repeated disk I/O) and capped at 4000 characters. Content is wrapped in `<user_memory_preferences>` tags and explicitly subordinated to the extraction system's own rules, reducing prompt injection risk from user-authored content.
 
-### Lifecycle coordination
+### In the background
 
-Auto-capture extraction runs asynchronously after each turn (fire-and-forget) so it does not block the agent's response. The plugin tracks in-flight extractions and enforces a concurrency limit of 3. When the limit is reached, the oldest extraction is cancelled to make room — later turns carry more recent context and are preferred.
-
-On shutdown, the plugin awaits all in-flight extractions via `Promise.allSettled()` before closing resources, preventing writes to a closed database. Callers can also cancel all extractions immediately (e.g. on session close) before dispose.
+Extraction runs after the reply and never delays it. Turns wait in the database until their facts have been extracted, so a restart or an unavailable language model only delays them.
 
 ## Core principles
 
@@ -189,8 +187,8 @@ On shutdown, the plugin awaits all in-flight extractions via `Promise.allSettled
 
 - Association expansion is single-hop only — deeper graph traversal is not performed
 - Consolidation is synchronous and blocking
-- Recall uses only the recent transcript as query context
+- Recall uses only the latest message as its query
 - Numeric parameters (decay rates, pruning thresholds, search weights) are subject to tuning
-- Semantic search depends on an external embedding service; degradation to keyword-only search is automatic but reduces recall quality
+- Semantic search depends on an external embedding service; without it, search falls back to keywords and finds less
 
 See [Architecture](./architecture.md) for implementation details, storage model, and configuration reference.

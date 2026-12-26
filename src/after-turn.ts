@@ -163,7 +163,9 @@ export function processAfterTurn(params: AfterTurnParams): void {
       params.prePromptMessageCount,
     );
 
-    for (const { memoryId, rating } of feedbackCalls) {
+    for (const { memoryId: givenId, rating } of feedbackCalls) {
+      // The agent sees 8-character ids; attributions use full ones.
+      const memoryId = db.resolveMemoryId(givenId) ?? givenId;
       const { evidence, confidence } = feedbackEvidenceForRating(rating);
 
       // Look up the most recent existing attribution for this memory.
@@ -212,8 +214,9 @@ export function findLastAssistantMessageIndex(messages: unknown[], startIndex = 
 /**
  * Parse memory_feedback tool calls from new messages (after prePromptMessageCount).
  *
- * Looks for assistant messages with tool_use blocks named "memory_feedback",
- * extracting memory_id and rating from the input.
+ * Reads memory_feedback calls from assistant messages. OpenClaw writes tool
+ * calls as `toolCall` with `arguments`; some harnesses keep the provider's
+ * `tool_use` with `input`.
  */
 export function parseFeedbackCalls(
   messages: unknown[],
@@ -232,10 +235,12 @@ export function parseFeedbackCalls(
     for (const block of content) {
       if (block == null || typeof block !== "object") continue;
       const b = block as Record<string, unknown>;
-      if (b.type !== "tool_use" || b.name !== "memory_feedback") continue;
+      if (b.name !== "memory_feedback") continue;
+      if (b.type !== "toolCall" && b.type !== "tool_use") continue;
 
-      if (b.input == null || typeof b.input !== "object") continue;
-      const input = b.input as Record<string, unknown>;
+      const rawInput = b.type === "toolCall" ? b.arguments : b.input;
+      if (rawInput == null || typeof rawInput !== "object") continue;
+      const input = rawInput as Record<string, unknown>;
 
       const memoryId = input.memory_id;
       const rating = input.rating;

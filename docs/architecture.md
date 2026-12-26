@@ -23,8 +23,8 @@ sequenceDiagram
     participant DB as SQLite
     participant T as Memory Tools
 
-    R->>CE: assemble(transcript, budget)
-    CE->>MM: recall(recent messages)
+    R->>CE: assemble(history, prompt, budget)
+    CE->>MM: recall(prompt)
     MM->>DB: hybrid search
     DB-->>MM: ranked results
     MM-->>CE: memories
@@ -39,57 +39,41 @@ sequenceDiagram
     MM-->>T: memories
     T-->>R: tool result
 
-    R->>CE: afterTurn(messages)
-    CE->>DB: write exposure + attribution
+    R->>CE: commitTurn(key, messages)
+    CE->>DB: exposure + attribution, queue for auto-capture
 ```
 
-1. **assemble** — the context engine estimates the remaining token budget, recalls relevant memories, deduplicates against memories already visible through tool calls, and injects them as a `systemPromptAddition`
-2. **Tool calls** — during the turn, the agent may call `memory_store`, `memory_search`, `memory_get`, `memory_feedback`, or `memory_browse`. These update the deduplication ledger so the next `assemble` does not repeat them
-3. **afterTurn** — after the agent responds, the engine records which memories were shown (exposure) and how they influenced the response (attribution)
+1. **assemble** — the engine estimates the remaining token budget, recalls memories relevant to what was just said, and returns them as a `systemPromptAddition`. The host calls it again before every model request of the turn; recall runs once and the addition stays the same
+2. **Tool calls** — during the turn, the agent may call `memory_store`, `memory_search`, `memory_get`, `memory_feedback`, or `memory_browse`. The session's ledger notes the memories involved
+3. **commitTurn** — when the turn is done, the engine records which memories were shown (exposure) and how they influenced the response (attribution), and queues the turn for auto-capture
 
 ## Runtime integration
 
-The plugin registers the following components:
+`src/index.ts` registers everything with the host. The work is done by `MemoryWorkspace` (`src/workspace.ts`), which owns the database, the embedding provider, the language model and the background jobs of one agent. It is created on first use, because the host also registers plugins just to see what they offer.
 
-```mermaid
-flowchart TD
-    P["Plugin register"] --> MSP["Memory prompt section"]
-    P --> CE["Context engine"]
-    P --> CMD["Commands"]
-    P --> TOOLS["5 memory tools"]
-    P --> CRON["2 cron jobs"]
+| Registered | What it does |
+|---|---|
+| Memory capability | Instructions for the agent's system prompt, with the salience profile |
+| Context engine `formative-memory` | `assemble()`, `commitTurn()`, `afterTurn()`; `compact()` is delegated to the host |
+| Five tools | `memory_store`, `memory_search`, `memory_get`, `memory_feedback`, `memory_browse` |
+| Commands | `/memory-status`, `/memory-sleep`, `/memory-reembed`, `/memory-migrate`, `/memory-cleanup` |
+| Service | Startup: salience file, `AGENTS.md` cleanup, memory-core import, backfill, waiting captures |
+| `gateway_start` hook | Creates the two scheduled jobs: consolidation (03:00) and temporal transitions (15:00) |
+| `before_agent_reply` hook | Claims the turns those jobs start, so that they never reach the language model |
 
-    CE --> A["assemble"]
-    CE --> AT["afterTurn"]
-    CE --> CO["compact — delegate to runtime"]
-    CE --> DI["dispose — cleanup"]
+**The context-engine contract.** The host only uses an engine for a normal turn when it declares both `transcriptSemantics` and implements `commitTurn()`. Otherwise it silently falls back to its own engine for that turn, and nothing is recalled or captured. `commitTurn()` must have no effect when the same `advancementKey` comes again; the `committed_turns` table takes care of that in the same transaction as the provenance. If it throws, the host keeps the turn and offers it again. `afterTurn()` is for the turns the host does not track this way, and shares the same code.
 
-    CMD --> SLEEP["/memory-sleep"]
-    CMD --> MIGRATE["/memory-migrate"]
-    CMD --> CLEANUP["/memory-cleanup"]
+**Engine id.** It equals the plugin id, because that is what `openclaw plugins install` writes to `plugins.slots.contextEngine`.
 
-    CRON --> C1["Consolidation (03:00 daily)"]
-    CRON --> C2["Temporal transitions (15:00 daily)"]
-```
+**Engine lifetime.** The host builds a new engine for each turn. State that spans turns, such as the ledgers, lives in the plugin and is keyed by session.
 
-**Memory tools:** `memory_store`, `memory_search`, `memory_get`, `memory_feedback`, `memory_browse`.
+**One agent.** A database belongs to the host's default agent. Other agents get no memory tools and an engine that does nothing, instead of someone else's memories.
 
-**Context engine** implements `assemble()`, `afterTurn()`, `compact()`, `dispose()`, and `cancelExtractions()`. Compaction is delegated to the OpenClaw runtime. Dispose awaits in-flight extraction tasks before resetting per-run caches. The deduplication ledger is not reset by dispose — that is owned by the caller.
+**Auto-capture** (`src/auto-capture.ts`) sends finished turns to a language model that picks out durable facts. The turn's text (at most 4,000 characters) waits in `committed_turns.capture_text` and is erased once its facts are stored. A failure is retried with growing pauses for about five hours; after that the turn is dropped with an error in the log. Heartbeats are not captured.
 
-**Auto-capture** runs in `afterTurn()` as a fire-and-forget async task. Each turn's conversation is sent to an LLM for fact extraction using chain-of-thought reasoning. The LLM evaluates each candidate fact for durability beyond the current task, filtering out ephemeral details. A concurrency limit of 3 in-flight extractions is enforced; when exceeded, the oldest task is cancelled (later turns carry more recent context). An optional salience profile (`salience.md` in the memory directory) customizes what the extraction pays attention to.
+**Language model.** Background work uses the host's `runtime.llm.complete` with its utility model, so any credential the host supports will do. `llm.provider` switches to a direct API call with an API key instead.
 
-**Cron jobs** are registered on `gateway:startup` and run via the heartbeat system. Consolidation runs daily at 03:00 (full cycle: decay, reinforce, merge, prune). Temporal transitions run at 15:00 (future → present → past based on anchor dates). Both can also be triggered manually via `/memory-sleep`. Consolidation errors are surfaced through the notification system — the `errorNotification` config option controls whether errors are shown even when the notification level would otherwise suppress output. When notification level is `"off"`, errors are logged but not surfaced to the user.
-
-**Workspace isolation** — the plugin caches a single `ManagedWorkspace` per registration. The first caller (tool, context engine, command, or startup service) determines the workspace directory; later callers requesting a different directory fail loudly rather than silently sharing the wrong database. Concurrent multi-workspace use within one registration is not supported.
-
-**Host capabilities** — `registerContextEngine()` declares `needs-embedding-provider` only when `requireEmbedding` is true, and `needs-llm-completion` only when `autoCapture` is true. The declarations are intended as routing hints for the runtime; the plugin itself degrades gracefully:
-- Without an embedding provider, `MemoryManager` falls back to BM25-only search (transient `embedQuery()` failures additionally trip `EmbeddingCircuitBreaker`).
-- Without LLM credentials, autoCapture extraction skips cleanly and cron consolidation runs the deterministic steps (decay, prune) without the merge step.
-- Manual `/memory-sleep` currently still hard-fails without an LLM API key; see [issue](../issues/) for the planned alignment with cron behavior.
-
-**Checkpoint reuse** — the engine returns `ownsCompaction: false` and delegates compaction to the runtime via `delegateCompactionToRuntime`. The new `assemble()` checkpoint-reuse path (v2026.5.12) would let an engine signal that an already-assembled context can be reused across turns until its semantic state changes. Adopting this is **deferred for v0.6**: a correct checkpoint epoch would need to advance on memory writes (auto-capture, tool stores), consolidation, temporal transitions, salience profile changes, and ledger updates. Until those invalidators are centralized, the existing per-turn cache in `assemble()` (keyed by content fingerprint + ledger version) is sufficient and avoids the risk of stale recall.
-
-**Compaction events** — the engine does not subscribe to runtime compaction events. The `assemble()` cache key is a SHA-256 over `messageCount + per-message content hashes` of the last N visible messages, so any compaction that alters either count or content invalidates the cache on the next call. The v2026.4.20 `compaction_start` / `compaction_end` event rename therefore has no effect on this plugin.
+**Notifications.** A scheduled job that has something to say replies in the main session. With the default level `"errors"` that is: consolidation failed, memories are stuck without a vector, or duplicates could not be merged.
 
 ## Storage model
 
@@ -105,7 +89,7 @@ The database `associations.db` runs in WAL mode with foreign keys enabled.
 | `associations` | Weighted bidirectional links between memory pairs | `(memory_a, memory_b)` lexicographic |
 | `memory_embeddings` | Vector embeddings (Float32 blob) | `id` |
 | `memory_fts` | FTS5 full-text search index (unicode61 tokenizer, diacritics removal, prefix indexes 2/3/4, id UNINDEXED) | `id` |
-| `state` | Key-value store (e.g. `last_consolidation_at`) | `key` |
+| `state` | Key-value store (e.g. `last_consolidation_at`, the embedding provider and model) | `key` |
 
 **Provenance tables:**
 
@@ -114,6 +98,7 @@ The database `associations.db` runs in WAL mode with foreign keys enabled.
 | `turn_memory_exposure` | Which memories were shown per turn and how | Ephemeral (GC'd after 30 days) |
 | `message_memory_attribution` | How memories influenced responses, with confidence | Durable (survives deletion) |
 | `memory_aliases` | Maps old IDs to canonical IDs after merge/delete | Durable |
+| `committed_turns` | Turns already recorded, and text waiting for auto-capture | Text until captured, keys 30 days |
 
 Example memory row:
 
@@ -191,32 +176,33 @@ Recall uses `augmentedSearch()` which expands direct search results through sing
 
 This means a memory that was never directly relevant to a query can surface if it is strongly linked to multiple relevant memories.
 
-### Embedding circuit breaker
+### Embeddings
 
-The embedding service may be slow or unavailable. A circuit breaker protects against this:
+OpenAI and Gemini are called directly (`src/embedding-providers.ts`); other providers come from the host's embedding registry. Only API keys are accepted for the direct calls: the host's chat credentials may lead to a subscription token that the embeddings API refuses.
+
+The vectors in a database come from one provider and model, recorded in `state` when the first vector is made. In `auto` mode that provider is kept. An explicit setting that disagrees makes search keyword-only until the setting is restored or `/memory-reembed` has replaced the vectors.
+
+**When embeddings fail**, nothing else stops:
+
+- `memory_store` and auto-capture save the text without a vector. Keyword search finds it at once.
+- Search falls back to BM25. The tool result and the prompt say so for the next minute.
+- `EmbeddingBackfill` adds the missing vectors in batches, at most about 500 per run: at startup, before each consolidation, and by itself a minute after a failure, with the pause doubling up to an hour while there is no progress.
+- If vectors are still missing after the nightly consolidation, the user gets a message.
+
+A memory without a row in `memory_embeddings`, or with a vector of the wrong length, is what counts as missing. There is no separate marker.
+
+A circuit breaker keeps a slow provider from delaying replies:
 
 ```mermaid
 stateDiagram-v2
     [*] --> CLOSED
-    CLOSED --> OPEN : N consecutive failures
-    OPEN --> HALF_OPEN : cooldown period
+    CLOSED --> OPEN : 2 consecutive failures
+    OPEN --> HALF_OPEN : 30 s ± 20 %
     HALF_OPEN --> CLOSED : probe succeeds
     HALF_OPEN --> OPEN : probe fails
 ```
 
-| Parameter | Default |
-|-----------|---------|
-| Failure threshold | 2 consecutive failures |
-| Timeout | 3 s (cooperative AbortSignal) |
-| Cooldown | 30 s ± jitter (±50% by default) |
-
-When the circuit is open, search falls back to BM25-only mode and the agent is informed of the degraded state. Recovery happens automatically when the probe succeeds.
-
-### Deduplication ledger
-
-The context engine tracks which memories the agent has already seen through tool calls. If `memory_search` returns a memory, the next `assemble()` skips it. This prevents the same memory from appearing twice in the same turn.
-
-Tool calls increment a version counter in the ledger. The version is part of the `assemble()` cache key, so tool activity correctly invalidates the cache.
+Calls that someone waits for time out after 3 seconds. The backfill uses the provider's own longer timeout and closes the circuit when it succeeds.
 
 ## Provenance
 
@@ -258,15 +244,18 @@ Consolidation runs automatically via cron (daily at 03:00) and can be triggered 
 
 The process runs in two database transactions:
 
+Before that, missing vectors are filled in, because duplicates are found by comparing vectors.
+
 ### Transaction 1: Pre-merge deterministic steps
 
-1. **Catch-up decay** — if consolidation was missed for multiple days, applies accumulated decay (capped at a maximum number of catch-up cycles to prevent amnesia)
+1. **Catch-up decay** — if consolidation was missed for multiple days, applies accumulated decay for at most 7 of them, and never takes a memory below strength 0.1. A long gap means that consolidation was broken, not that the memories were useless
 2. **Reinforcement** — processes unprocessed attributions: `Δstrength = η × confidence × modeWeight` (η = 0.7). Strength is clamped to 0–1 after each update
 3. **Decay** — working memories ×0.906, consolidated ×0.977, associations ×0.9
 4. **Co-retrieval associations** — memories retrieved in the same turn get linked. Cross-channel pairs (e.g. one from auto-recall, one from a tool call) receive stronger weight (0.15) than same-channel pairs (0.05), since independent retrieval signals stronger relatedness. Weights combine via probabilistic OR: `w_new = w_old + w_add − w_old × w_add`, which keeps weights in the 0–1 range. Only exposures since the last consolidation are processed, preventing weight corruption from repeated replays
 5. **Transitive associations** — 1-hop indirect links computed (max 100 per run)
 6. **Temporal transitions** — future → present → past based on anchor dates
 7. **Pruning** — memories with strength ≤ 0.05 and associations with weight < 0.01 are deleted
+8. **Clock** — `last_consolidation_at` is set, together with the decay it stands for, so that an interrupted run never decays twice
 
 ### Merge (between transactions)
 
@@ -276,61 +265,15 @@ Merge runs outside a transaction because it calls an LLM (async):
 2. **Execution** — each pair produces one of: absorption (one subsumes the other), reuse (matches an existing third memory), or a novel merged memory. Merged memories are marked as consolidated
 3. **Inheritance** — the merged memory inherits associations via probabilistic OR (`w = a + b − ab`); aliases are recorded
 
+If the language model is unavailable, merging is skipped and reported; everything else is done.
+
 ### Transaction 2: Finalization
 
-Always runs (even if merge fails) to advance the consolidation clock and prevent double-decay:
-
-1. **Provenance GC** — exposure records older than 30 days are deleted
-2. **Timestamp update** — `last_consolidation_at` is set to the consolidation cutoff time
+Always runs, even if merging fails: exposure records and recorded turns older than 30 days are deleted.
 
 ## Configuration
 
-All settings are optional — defaults work out of the box. Configuration goes in `openclaw.json` under the plugin entry:
-
-```json5
-{
-  "plugins": {
-    "entries": {
-      "formative-memory": {
-        "enabled": true,
-        "config": {
-          "autoRecall": true,
-          "autoCapture": true,
-          "requireEmbedding": true,
-          "embedding": {
-            "provider": "auto"
-          },
-          "consolidation": {
-            "notification": "errors",
-            "errorNotification": true
-          },
-          "temporal": {
-            "notification": "errors",
-            "errorNotification": true
-          }
-        }
-      }
-    }
-  }
-}
-```
-
-| Setting | Type | Default |
-|---------|------|---------|
-| `autoRecall` | boolean | `true` |
-| `autoCapture` | boolean | `true` |
-| `requireEmbedding` | boolean | `true` |
-| `embedding.provider` | `"auto"` \| `"openai"` \| `"gemini"` | `"auto"` |
-| `embedding.model` | string | provider default |
-| `dbPath` | string | `~/.openclaw/memory/associative` |
-| `verbose` | boolean | `false` |
-| `consolidation.notification` | `"off"` \| `"errors"` \| `"summary"` \| `"detailed"` | `"errors"` |
-| `consolidation.errorNotification` | boolean | `true` |
-| `temporal.notification` | `"off"` \| `"errors"` \| `"summary"` \| `"detailed"` | `"errors"` |
-| `temporal.errorNotification` | boolean | `true` |
-| `logQueries` | boolean | `false` |
-
-API key resolution is delegated to the OpenClaw SDK's `resolveApiKeyForProvider`, which handles auth profiles, environment variables, OAuth, profile precedence, cooldowns, and multi-agent resolution internally. See the [README](../README.md#api-keys) for profile configuration details.
+See the [README](../README.md#configuration).
 
 ## CLI diagnostic tool
 

@@ -40,10 +40,12 @@ export interface DesiredCronJob {
   payload: { kind: "systemEvent"; text: string };
 }
 
+/** The part of the host's scheduler that is used here. */
 export interface CronService {
-  add(job: DesiredCronJob): Promise<void>;
-  update(id: string, patch: Record<string, unknown>): Promise<void>;
-  remove(id: string): Promise<void>;
+  list(options: { includeDisabled: boolean }): Promise<any[]>;
+  add(job: DesiredCronJob): Promise<unknown>;
+  update(id: string, patch: Partial<DesiredCronJob>): Promise<unknown>;
+  remove(id: string): Promise<unknown>;
 }
 
 export interface CronLogger {
@@ -57,7 +59,7 @@ export interface CronLogger {
  * Sorts by createdAtMs for deterministic primary selection.
  */
 export async function reconcileCronJob(
-  cron: CronService,
+  cron: Omit<CronService, "list">,
   allJobs: any[],
   desired: DesiredCronJob,
   tag: string,

@@ -3,30 +3,18 @@ export type NotificationLevel = (typeof NOTIFICATION_LEVELS)[number];
 
 export type AssociativeMemoryConfig = {
   embedding: {
-    /** Provider ID: "auto", "openai", "gemini", "voyage", "mistral", "ollama", "lmstudio", "local". */
+    /** "auto", "openai", "gemini", or any embedding provider id the host registers. */
     provider: string;
-    /** Optional model override. When omitted the provider's default model is used. */
+    /** Model override. Needs an explicit provider; "auto" uses provider defaults. */
     model?: string;
-    /**
-     * Input-type tag for retrieval queries. Provider-specific string (e.g.
-     * Voyage/Cohere: "query"). Forwarded to the upstream adapter at provider
-     * construction; the adapter decides how to apply it. Ignored by providers
-     * that don't support asymmetric input (OpenAI). Gemini uses its built-in
-     * RETRIEVAL_QUERY/RETRIEVAL_DOCUMENT task types instead — set those via
-     * the adapter, not here.
-     */
-    queryInputType?: string;
-    /** Input-type tag for stored documents. See queryInputType. */
-    documentInputType?: string;
   };
   llm: {
     /**
-     * LLM provider for background tasks (consolidation merge, notification summaries).
-     * Supported: "anthropic", "openai", "google", "deepseek".
-     * When omitted the plugin auto-detects by trying anthropic → openai → google.
+     * Provider to call directly for background work, with an API key.
+     * When omitted the host runs it on its utility model.
      */
     provider?: string;
-    /** Optional model override. When omitted the provider's default model is used. */
+    /** Model override for `llm.provider`. */
     model?: string;
   };
   consolidation: {
@@ -46,6 +34,7 @@ export type AssociativeMemoryConfig = {
   autoRecall: boolean;
   verbose: boolean;
   logQueries: boolean;
+  /** False runs keyword-only: no text is ever sent to an embedding provider. */
   requireEmbedding: boolean;
 };
 
@@ -68,31 +57,19 @@ export const memoryConfigSchema = {
 
     let provider = "auto";
     let model: string | undefined;
-    let queryInputType: string | undefined;
-    let documentInputType: string | undefined;
 
     if (cfg.embedding != null) {
       if (typeof cfg.embedding !== "object" || Array.isArray(cfg.embedding)) {
         throw new Error("embedding must be an object");
       }
       const embedding = cfg.embedding as Record<string, unknown>;
-      assertAllowedKeys(
-        embedding,
-        ["provider", "model", "queryInputType", "documentInputType"],
-        "embedding config",
-      );
+      assertAllowedKeys(embedding, ["provider", "model"], "embedding config");
 
       if (typeof embedding.provider === "string") {
         provider = embedding.provider;
       }
       if (typeof embedding.model === "string") {
         model = embedding.model;
-      }
-      if (typeof embedding.queryInputType === "string") {
-        queryInputType = embedding.queryInputType;
-      }
-      if (typeof embedding.documentInputType === "string") {
-        documentInputType = embedding.documentInputType;
       }
     }
 
@@ -165,7 +142,7 @@ export const memoryConfigSchema = {
     }
 
     return {
-      embedding: { provider, model, queryInputType, documentInputType },
+      embedding: { provider, model },
       llm: { provider: llmProvider, model: llmModel },
       consolidation: { notification: consolidationNotification, errorNotification: consolidationErrorNotification },
       temporal: { notification: temporalNotification, errorNotification: temporalErrorNotification },

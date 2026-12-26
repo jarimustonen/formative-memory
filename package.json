@@ -1,6 +1,6 @@
 {
   "name": "formative-memory",
-  "version": "0.5.5",
+  "version": "0.6.0",
   "description": "Memory plugin for OpenClaw. Agent's memories strengthen through use, fade when unused, and consolidate overnight.",
   "license": "MIT",
   "repository": {
@@ -31,47 +31,37 @@
   },
   "scripts": {
     "build": "tsdown",
-    "check": "pnpm format:check && pnpm tsgo && pnpm lint",
+    "check": "pnpm format:check && pnpm typecheck && pnpm lint",
     "format": "oxfmt --write",
     "format:check": "oxfmt --check",
-    "format:fix": "oxfmt --write",
+    "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix && pnpm format",
-    "tsgo": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test:all": "pnpm test && pnpm test:integration",
+    "test:host": "node tests/host/run.mjs",
+    "test:all": "pnpm test && pnpm build && pnpm test:host",
     "version": "node -e \"const m=require('./openclaw.plugin.json');m.version=require('./package.json').version;require('fs').writeFileSync('openclaw.plugin.json',JSON.stringify(m,null,2)+'\\n')\" && git add openclaw.plugin.json"
   },
-  "dependencies": {
-    "@sinclair/typebox": "0.34.48"
-  },
   "devDependencies": {
-    "@rolldown/binding-darwin-arm64": "1.0.0-rc.12",
-    "@types/node": "^22.10.0",
-    "@vitest/coverage-v8": "^4.0.18",
-    "openclaw": "2026.5.12",
-    "oxfmt": "0.35.0",
-    "oxlint": "^1.50.0",
-    "tsdown": "^0.20.3",
-    "tsx": "^4.21.0",
-    "typescript": "^5.9.3",
-    "vitest": "^4.0.18"
+    "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "openclaw": "2026.12.21",
+    "oxfmt": "0.84.0",
+    "oxlint": "^1.99.0",
+    "tsdown": "^0.23.0",
+    "typebox": "^1.4.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
-    "openclaw": ">=2026.4.15"
+    "openclaw": ">=2026.10.5"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24.16.0"
   },
-  "packageManager": "pnpm@10.23.0",
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ]
-  },
+  "packageManager": "pnpm@12.31.0",
   "files": [
     "dist",
     "openclaw.plugin.json"
@@ -81,10 +71,10 @@
       "./dist/index.js"
     ],
     "compat": {
-      "pluginApi": ">=2026.4.15"
+      "pluginApi": ">=2026.10.5"
     },
     "build": {
-      "openclawVersion": "2026.5.12"
+      "openclawVersion": "2026.12.21"
     }
   }
 }

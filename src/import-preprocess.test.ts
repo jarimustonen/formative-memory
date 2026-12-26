@@ -1,5 +1,5 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -107,15 +107,8 @@ describe("discoverMemoryFiles", () => {
     mkdirSync(join(tmpDir, "memory"));
     writeFileSync(join(tmpDir, "memory", "b.md"), "# B");
     writeFileSync(join(tmpDir, "memory", "a.md"), "# A");
-    const files = discoverMemoryFiles(tmpDir);
-
-    // Root memory file should be first
-    expect(files[0].toLowerCase()).toContain("memory.md");
-    expect(files[0]).not.toContain("memory/");
-    // Then lexical order for non-root files
-    const nonRoot = files.filter((f) => f.includes("memory/") || f.includes("memory\\"));
-    expect(nonRoot[0]).toContain("a.md");
-    expect(nonRoot[1]).toContain("b.md");
+    const files = discoverMemoryFiles(tmpDir).map((file) => relative(tmpDir, file));
+    expect(files).toEqual(["MEMORY.md", join("memory", "a.md"), join("memory", "b.md")]);
   });
 
   it("skips symlinks in memory/ directory", () => {

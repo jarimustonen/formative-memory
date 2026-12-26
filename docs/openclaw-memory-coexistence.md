@@ -78,11 +78,11 @@ Without mitigation, the same memory can appear twice:
 - Once in Active Memory's summary (short, paraphrased)
 - Once in our `<memory_context>` block (full content)
 
-The Turn Memory Ledger cannot deduplicate because Active Memory's sub-agent tool calls are invisible to the main agent's transcript.
+The plugin cannot remove the duplicates, because Active Memory's sub-agent runs outside the main agent's turn.
 
 ### Automatic mitigation
 
-The plugin detects Active Memory automatically via `openclawConfig.plugins.entries["active-memory"].enabled` and reduces `assemble()` recall limits:
+The plugin detects Active Memory automatically from `plugins.entries.active-memory.enabled` and reduces `assemble()` recall limits:
 
 | Budget level | Normal limit | Active Memory limit |
 |--------------|-------------|---------------------|
@@ -116,7 +116,8 @@ We recommend disabling Active Memory when using this plugin (see README). If you
       }
     },
     "slots": {
-      "memory": "formative-memory"
+      "memory": "formative-memory",
+      "contextEngine": "formative-memory"
     }
   }
 }
@@ -126,14 +127,14 @@ We recommend disabling Active Memory when using this plugin (see README). If you
 - `queryMode: "message"` is recommended — `"full"` can produce overly broad queries
 - `promptStyle: "balanced"` works well alongside this plugin
 - `maxSummaryChars: 1500` limits the size of Active Memory's injections
-- `memory-core` must be disabled when `formative-memory` is the active slot
+- `memory-core` must be disabled: before OpenClaw 2026.12 it otherwise takes over `memory_search` and `memory_get`, and on every version its nightly job keeps running
 
 ### Debugging
 
 Use `/verbose on` and `/trace on` to see both injections:
 - Active Memory injections appear inside `<active_memory_plugin>` tags
 - Our injections appear inside `<memory_context>` tags
-- Log line: `assemble: recalled=N temporal=N budget=X activeMemory=true cache=miss`
+- With `verbose`, the log has `assemble: recalled=N temporal=N budget=X`
 
 ## Coexistence with Memory-wiki
 
@@ -143,7 +144,7 @@ Memory-wiki is an OpenClaw built-in system (claim/evidence, digest retrieval, co
 |---|---|---|
 | Type | Plugin (memory slot) | Bundled (built-in) |
 | Tools | `memory_store/search/get/browse/feedback` | Own internal tools |
-| Context engine | `associative-memory` | Does not register a context engine |
+| Context engine | `formative-memory` | Does not register a context engine |
 | Storage | SQLite, embeddings, associations | Own files, compiled digests |
 
 **No interference:** No tool name collisions, no context engine conflicts, no prompt section overlap. Both can be active simultaneously.
@@ -158,10 +159,14 @@ OpenClaw's plugin SDK includes interfaces designed around its own file-based mem
 
 **citationsMode** — `assemble()` receives `citationsMode?: "auto" | "on" | "off"`. Memory-core uses this to control `Source: <path#line>` citations. Ignored because our memories are objects, not files — there are no file paths to cite.
 
-**promptCache telemetry** — `afterTurn()` and `compact()` receive `runtimeContext.promptCache` data. Observed for debug logging but not acted upon. Our assemble cache already produces a stable `systemPromptAddition` for the same transcript, which is the best way to preserve API cache hits.
-
 **Compaction provider registry** — `registerCompactionProvider()` allows custom compaction logic. We delegate compaction to the runtime, so this does not apply.
 
 ### Adopted features
 
-**availableTools** — `assemble()` receives `availableTools?: Set<string>`. Used by `registerMemoryPromptSection` to tailor system prompt guidance based on which memory tools are available to the agent.
+**Memory capability** — `registerMemoryCapability({ promptBuilder })` adds instructions for the memory tools the agent has.
+
+**Durable turns** — the context engine implements `commitTurn()`; see [Architecture](./architecture.md#runtime-integration).
+
+**Host completions** — fact extraction and merging run on the host's utility model.
+
+**Embedding registry** — any provider registered with `registerEmbeddingProvider` can be used by its id.

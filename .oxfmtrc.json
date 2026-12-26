@@ -1,0 +1,8 @@
+{
+  "ignorePatterns": [
+    "**/*.md",
+    "issues/**",
+    ".issuectl/**",
+    ".claude/**"
+  ]
+}

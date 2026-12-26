@@ -23,9 +23,6 @@ import {
  * Mistral, Gemini) embed retrieval queries and stored documents into
  * different sub-spaces. The plugin doesn't pick the sub-space itself — it
  * just calls the right method so the underlying provider can.
- *
- * Timeout is enforced by the circuit breaker via Promise.race — the
- * provider does not need to support AbortSignal.
  */
 export type EmbeddingProvider = {
   embedQuery(text: string): Promise<number[]>;
@@ -41,7 +38,7 @@ export class MemoryManager {
   private db: MemoryDatabase;
   private memoryDir: string;
   private logPath: string;
-  private embedder: EmbeddingProvider;
+  private embedder: EmbeddingProvider | null;
   private logger?: Logger;
   private logQueries: boolean;
   /**
@@ -54,7 +51,13 @@ export class MemoryManager {
    */
   private lastDegradedAt: number | null = null;
 
-  constructor(memoryDir: string, embedder: EmbeddingProvider, logger?: Logger, logQueries = false) {
+  /** Pass a null embedder for keyword-only operation. */
+  constructor(
+    memoryDir: string,
+    embedder: EmbeddingProvider | null,
+    logger?: Logger,
+    logQueries = false,
+  ) {
     this.memoryDir = memoryDir;
     this.logPath = join(memoryDir, "retrieval.log");
     this.embedder = embedder;
@@ -75,6 +78,8 @@ export class MemoryManager {
     temporal_state?: TemporalState;
     temporal_anchor?: string;
     context_ids?: string[];
+    /** Leave the vector to EmbeddingBackfill, for bulk imports. */
+    deferEmbedding?: boolean;
   }): Promise<Memory> {
     const id = contentHash(params.content);
     const now = new Date().toISOString();
@@ -86,23 +91,21 @@ export class MemoryManager {
       return this.rowToMemory(existing)!;
     }
 
-    // Generate embedding — gracefully degrade to null if unavailable
-    // (circuit breaker open, timeout, API error). Memory is still
-    // retrievable via BM25/FTS. Embedding can be backfilled later.
+    // The memory is worth more than its vector: whatever goes wrong with the
+    // provider, store the text. Keyword search finds it right away, and the
+    // missing vector is filled in by EmbeddingBackfill.
     let embedding: number[] | null = null;
-    try {
-      embedding = await this.embedder.embedDocument(params.content);
-    } catch (error) {
-      // Expected breaker/timeout errors → store without embedding.
-      // Unexpected errors (auth, config, bugs) → rethrow.
-      if (error instanceof EmbeddingCircuitOpenError) {
-        this.logger?.debug("store: embedding unavailable reason=circuit-open");
-      } else if (error instanceof EmbeddingTimeoutError) {
-        this.logger?.debug("store: embedding unavailable reason=timeout");
-      } else {
-        throw error;
+    if (this.embedder && !params.deferEmbedding) {
+      try {
+        embedding = await this.embedder.embedDocument(params.content);
+      } catch (error) {
+        this.noteEmbeddingFailure("store", error);
       }
     }
+
+    // Another caller may have stored the same content during the await.
+    const concurrent = this.db.getMemory(id);
+    if (concurrent) return this.rowToMemory(concurrent)!;
 
     // Write to DB
     this.db.transaction(() => {
@@ -149,24 +152,15 @@ export class MemoryManager {
     // Recall must not turn a transient provider error (quota exhausted, auth
     // hiccup, network blip) into a silent empty result — the agent would
     // confidently answer "I have no memory of that". BM25 is always available
-    // because FTS lives in the local SQLite DB. The breaker's recent-failure
-    // signal lets context-engine surface a "keyword-only mode" notice.
+    // because FTS lives in the local SQLite DB. lastDegradedAt lets the
+    // context engine surface a "keyword-only mode" notice.
     let queryEmbedding: number[] | null = null;
-    try {
-      queryEmbedding = await this.embedder.embedQuery(query);
-    } catch (error) {
-      this.lastDegradedAt = Date.now();
-      if (error instanceof EmbeddingCircuitOpenError) {
-        this.logger?.debug("search: semantic unavailable reason=circuit-open, falling back to BM25");
-      } else if (error instanceof EmbeddingTimeoutError) {
-        this.logger?.debug("search: semantic unavailable reason=timeout, falling back to BM25");
-      } else {
-        // Unexpected provider error (quota, auth, network). Warn — these
-        // often indicate operator action needed — but never silently drop
-        // recall; BM25 fallback below preserves useful answers.
-        this.logger?.warn(
-          `search: embedding provider error — falling back to BM25 (${error instanceof Error ? error.message : String(error)})`,
-        );
+    if (this.embedder) {
+      try {
+        queryEmbedding = await this.embedder.embedQuery(query);
+      } catch (error) {
+        this.lastDegradedAt = Date.now();
+        this.noteEmbeddingFailure("search", error);
       }
     }
 
@@ -511,6 +505,16 @@ export class MemoryManager {
       .filter((m): m is Memory => m !== null);
   }
 
+  /** True when embeddings are switched off in the configuration. */
+  get keywordOnly(): boolean {
+    return this.embedder === null;
+  }
+
+  /** True when the memory should have a vector but is still waiting for one. */
+  isMissingEmbedding(id: string): boolean {
+    return this.embedder !== null && this.db.getEmbedding(id) === null;
+  }
+
   // -- Degraded-mode signal --
 
   /**
@@ -522,6 +526,17 @@ export class MemoryManager {
   wasRecentlyDegraded(withinMs: number): boolean {
     if (this.lastDegradedAt === null) return false;
     return Date.now() - this.lastDegradedAt < withinMs;
+  }
+
+  private noteEmbeddingFailure(operation: string, error: unknown): void {
+    if (error instanceof EmbeddingCircuitOpenError || error instanceof EmbeddingTimeoutError) {
+      this.logger?.debug(`${operation}: no embedding, continuing without (${error.message})`);
+      return;
+    }
+    // Quota, auth or network: usually needs the operator.
+    this.logger?.warn(
+      `${operation}: embedding failed, continuing without (${error instanceof Error ? error.message : String(error)})`,
+    );
   }
 
   // -- Stats --

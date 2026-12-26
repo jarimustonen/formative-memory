@@ -160,6 +160,11 @@ export class EmbeddingCircuitBreaker {
     }
   }
 
+  /** Close the circuit: the provider is known to work again. */
+  reset(): void {
+    this.onSuccess();
+  }
+
   private transition(to: CircuitState): void {
     if (this.state !== to) {
       const from = this.state;

@@ -117,7 +117,7 @@ describe("reconcileCronJob", () => {
     };
   }
 
-  function makeCron(): CronService & { calls: Record<string, any[][]> } {
+  function makeCron(): Omit<CronService, "list"> & { calls: Record<string, any[][]> } {
     const calls: Record<string, any[][]> = { add: [], update: [], remove: [] };
     return {
       calls,

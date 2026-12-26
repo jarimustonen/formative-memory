@@ -43,7 +43,7 @@ export type ConsolidationParams = {
    * the next pair boundary and runs finalization, leaving the DB consistent
    * (the deterministic pre-merge phase + clock advance already committed
    * atomically). The host's compaction/hook timeouts are the motivating
-   * trigger — see docs/v0.6/compaction-measurements.md.
+   * trigger.
    */
   signal?: AbortSignal;
 };
@@ -73,8 +73,18 @@ export type ConsolidationPhaseTimings = {
   finalizeMs: number;
 };
 
+/** Thrown by a content producer when the language model cannot be used. */
+export class MergeUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "MergeUnavailableError";
+  }
+}
+
 export type ConsolidationResult = {
   ok: boolean;
+  /** Why duplicates were left unmerged, when the language model was unavailable. */
+  mergeError?: string;
   /** True when the run was cut short by `signal`; pre-merge work still committed. */
   aborted: boolean;
   summary: ConsolidationSummary;
@@ -191,6 +201,7 @@ export async function runConsolidation(
   // A non-abort merge error is deferred (not rethrown immediately) so that
   // finalization GC still runs; it is rethrown after finalization below.
   let pendingError: unknown;
+  let mergeError: string | undefined;
   try {
     if (params.mergeContentProducer && !signal?.aborted) {
       const sourceMems = params.db.getMergeSources(
@@ -237,6 +248,10 @@ export async function runConsolidation(
     if (isAbortError(err)) {
       aborted = true;
       log.warn("consolidation: merge phase aborted; finalizing committed work");
+    } else if (err instanceof MergeUnavailableError) {
+      // Everything else is done and the duplicates do no harm until next time.
+      mergeError = err.message;
+      log.warn(`consolidation: duplicates not merged (${err.message})`);
     } else {
       // Defer rethrow so finalization GC still runs (see below).
       pendingError = err;
@@ -275,6 +290,7 @@ export async function runConsolidation(
 
   return {
     ok: true,
+    ...(mergeError ? { mergeError } : {}),
     aborted,
     summary,
     durationMs: Date.now() - start,

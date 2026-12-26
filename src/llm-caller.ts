@@ -1,17 +1,6 @@
 /**
- * Lightweight LLM caller for plugin-internal tasks.
- *
- * Direct fetch to Anthropic / OpenAI / Google. Used for:
- * - Memory merge (consolidation)
- * - Migration enrichment
- * - Workspace file cleanup
- *
- * Not exposed to the agent — these are background operations.
- *
- * TODO(plugin-sdk): Migrate to `openclaw/plugin-sdk/simple-completion-runtime`
- * once it exposes a config-only entry point usable from agent-less paths
- * (cron, heartbeat, context-engine factory). Auth resolution already routes
- * through `openclaw/plugin-sdk/provider-auth-runtime`.
+ * Direct HTTP calls to Anthropic, OpenAI-compatible and Google text APIs.
+ * Used only when `llm.provider` is configured; see llm.ts.
  */
 
 import { fetchWithTimeout } from "./http.ts";
@@ -23,18 +12,12 @@ export type LlmProvider = "anthropic" | "openai" | "google";
 export type LlmCallerConfig = {
   provider: LlmProvider;
   apiKey: string;
-  model?: string;
-  maxTokens?: number;
-  timeoutMs?: number;
+  model: string;
+  maxTokens: number;
+  timeoutMs: number;
   /** Override base URL for OpenAI-compatible endpoints (e.g. DeepSeek). */
   baseUrl?: string;
 };
-
-const DEFAULTS = {
-  anthropic: { model: "claude-haiku-4-5-20251001", maxTokens: 2048 },
-  openai: { model: "gpt-4o-mini", maxTokens: 2048 },
-  google: { model: "gemini-2.0-flash", maxTokens: 2048 },
-} as const;
 
 // -- Main --
 
@@ -49,10 +32,7 @@ export async function callLlm(
   config: LlmCallerConfig,
   signal?: AbortSignal,
 ): Promise<string> {
-  const { provider, apiKey } = config;
-  const model = config.model ?? DEFAULTS[provider].model;
-  const maxTokens = config.maxTokens ?? DEFAULTS[provider].maxTokens;
-  const timeoutMs = config.timeoutMs ?? 30_000;
+  const { provider, apiKey, model, maxTokens, timeoutMs } = config;
 
   if (provider === "anthropic") {
     return callAnthropic(prompt, apiKey, model, maxTokens, timeoutMs, signal);
@@ -134,7 +114,8 @@ async function callOpenAi(
       },
       body: JSON.stringify({
         model,
-        max_tokens: maxTokens,
+        // Current OpenAI models reject max_tokens; compatible servers expect it.
+        ...(baseUrl ? { max_tokens: maxTokens } : { max_completion_tokens: maxTokens }),
         messages: [{ role: "user", content: prompt }],
       }),
     },
@@ -205,5 +186,4 @@ async function callGoogle(
   return text;
 }
 
-// fetchWithTimeout moved to ./http.ts — shared between LLM and embedding callers.
 
