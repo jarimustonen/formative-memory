@@ -1,10 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryDatabase, type MemoryRow } from "./db.ts";
-import {
-  EmbeddingCircuitOpenError,
-  EmbeddingTimeoutError,
-} from "./embedding-circuit-breaker.ts";
+import { EmbeddingCircuitOpenError, EmbeddingTimeoutError } from "./embedding-circuit-breaker.ts";
 import { contentHash } from "./hash.ts";
 import { appendRecallEvent, appendSearchEvent, appendStoreEvent } from "./retrieval-log.ts";
 import type { Logger } from "./logger.ts";
@@ -126,7 +123,9 @@ export class MemoryManager {
       this.db.insertFts(id, params.content, params.type);
     });
 
-    this.logger?.info(`memory stored: id=${id.slice(0, 8)} type=${params.type} contentLen=${params.content.length} hasEmbedding=${embedding ? "yes" : "no"}`);
+    this.logger?.info(
+      `memory stored: id=${id.slice(0, 8)} type=${params.type} contentLen=${params.content.length} hasEmbedding=${embedding ? "yes" : "no"}`,
+    );
 
     // Log store event
     appendStoreEvent(this.logPath, id, params.context_ids ?? []);
@@ -315,9 +314,7 @@ export class MemoryManager {
     const directResults = await this.search(query, limit);
 
     // Phase 2: Expand associations from seeds
-    const seeds = directResults.filter(
-      (r) => r.score >= MemoryManager.SEED_THRESHOLD,
-    );
+    const seeds = directResults.filter((r) => r.score >= MemoryManager.SEED_THRESHOLD);
     if (seeds.length === 0) {
       return directResults;
     }
@@ -334,21 +331,15 @@ export class MemoryManager {
         .sort(
           (a, b) =>
             b.weight - a.weight ||
-            (b.last_updated_at ?? b.created_at).localeCompare(
-              a.last_updated_at ?? a.created_at,
-            ),
+            (b.last_updated_at ?? b.created_at).localeCompare(a.last_updated_at ?? a.created_at),
         )
         .slice(0, MemoryManager.MAX_EXPANSION_PER_SEED);
 
       for (const assoc of topAssocs) {
-        const neighborId =
-          assoc.memory_a === seed.memory.id
-            ? assoc.memory_b
-            : assoc.memory_a;
+        const neighborId = assoc.memory_a === seed.memory.id ? assoc.memory_b : assoc.memory_a;
         if (directIds.has(neighborId)) continue;
 
-        const activation =
-          seed.score * assoc.weight * MemoryManager.ASSOCIATION_BOOST;
+        const activation = seed.score * assoc.weight * MemoryManager.ASSOCIATION_BOOST;
         const existing = candidateMap.get(neighborId);
         if (existing != null) {
           // Convergent activation: probabilistic OR
@@ -380,9 +371,7 @@ export class MemoryManager {
     const merged = [...directResults, ...assocResults];
     merged.sort((a, b) => b.score - a.score || a.memory.id.localeCompare(b.memory.id));
 
-    const assocSelected = merged.slice(0, limit).filter(
-      (r) => !directIds.has(r.memory.id),
-    ).length;
+    const assocSelected = merged.slice(0, limit).filter((r) => !directIds.has(r.memory.id)).length;
 
     this.logger?.debug(
       `augmentedSearch: seeds=${seeds.length} expanded=${candidateMap.size} assocSelected=${assocSelected} limit=${limit}`,
@@ -425,7 +414,10 @@ export class MemoryManager {
 
     const scored = candidates
       .map((row) => {
-        const ageDays = Math.max(0, (now - new Date(row.created_at).getTime()) / (1000 * 60 * 60 * 24));
+        const ageDays = Math.max(
+          0,
+          (now - new Date(row.created_at).getTime()) / (1000 * 60 * 60 * 24),
+        );
         const recencyScore = Math.exp(-ageDays / 30);
         const broadScore = 0.8 * row.strength + 0.2 * recencyScore;
 
@@ -438,9 +430,7 @@ export class MemoryManager {
       })
       .filter((s): s is typeof s & { memory: Memory } => {
         if (s.memory === null) {
-          this.logger?.warn(
-            "broadRecall: dropping corrupt memory row (rowToMemory returned null)",
-          );
+          this.logger?.warn("broadRecall: dropping corrupt memory row (rowToMemory returned null)");
           return false;
         }
         return true;
@@ -479,10 +469,15 @@ export class MemoryManager {
 
     // Log recall event
     if (results.length > 0) {
-      appendRecallEvent(this.logPath, results.map((r) => r.memory.id));
+      appendRecallEvent(
+        this.logPath,
+        results.map((r) => r.memory.id),
+      );
     }
 
-    this.logger?.debug(`broadRecall: pool=${candidates.length} selected=${results.length} limit=${limit}`);
+    this.logger?.debug(
+      `broadRecall: pool=${candidates.length} selected=${results.length} limit=${limit}`,
+    );
 
     return results;
   }
@@ -554,7 +549,9 @@ export class MemoryManager {
    */
   private rowToMemory(row: MemoryRow): Memory | null {
     if (!TemporalStateGuard.is(row.temporal_state)) {
-      this.logger?.warn(`Skipping memory ${row.id}: invalid temporal_state "${row.temporal_state}"`);
+      this.logger?.warn(
+        `Skipping memory ${row.id}: invalid temporal_state "${row.temporal_state}"`,
+      );
       return null;
     }
     if (!MemorySourceGuard.is(row.source)) {
@@ -669,7 +666,10 @@ function isNearDuplicate(
     if (content === s.normalizedContent) return true;
     // Prefix match: one is a prefix of the other (for len >= 40)
     const minLen = Math.min(content.length, s.normalizedContent.length);
-    if (minLen >= 40 && (content.startsWith(s.normalizedContent) || s.normalizedContent.startsWith(content))) {
+    if (
+      minLen >= 40 &&
+      (content.startsWith(s.normalizedContent) || s.normalizedContent.startsWith(content))
+    ) {
       return true;
     }
   }

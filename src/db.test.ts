@@ -75,14 +75,21 @@ describe("MemoryDatabase", () => {
     it("deleteMemory removes exposure but preserves attribution", () => {
       db.insertMemory(sampleMemory);
       db.insertExposure({
-        sessionId: "s1", turnId: "t1", memoryId: "abc123",
-        mode: "auto_injected", score: 0.8, retrievalMode: "hybrid",
+        sessionId: "s1",
+        turnId: "t1",
+        memoryId: "abc123",
+        mode: "auto_injected",
+        score: 0.8,
+        retrievalMode: "hybrid",
         createdAt: "2026-03-31T10:00:00Z",
       });
       db.upsertAttribution({
-        messageId: "msg1", memoryId: "abc123",
-        evidence: "tool_search_returned", confidence: 0.3,
-        turnId: "t1", createdAt: "2026-03-31T10:00:00Z",
+        messageId: "msg1",
+        memoryId: "abc123",
+        evidence: "tool_search_returned",
+        confidence: 0.3,
+        turnId: "t1",
+        createdAt: "2026-03-31T10:00:00Z",
       });
 
       db.deleteMemory("abc123");
@@ -283,7 +290,11 @@ describe("MemoryDatabase", () => {
 
     it("promotes to higher confidence on upsert", () => {
       db.upsertAttribution(attribution); // 0.3
-      db.upsertAttribution({ ...attribution, evidence: "agent_feedback_positive", confidence: 0.95 });
+      db.upsertAttribution({
+        ...attribution,
+        evidence: "agent_feedback_positive",
+        confidence: 0.95,
+      });
       const rows = db.getAttributionsByMemory("mem1");
       expect(rows).toHaveLength(1);
       expect(rows[0].evidence).toBe("agent_feedback_positive");
@@ -292,7 +303,11 @@ describe("MemoryDatabase", () => {
     });
 
     it("does not demote to lower confidence on upsert", () => {
-      db.upsertAttribution({ ...attribution, evidence: "agent_feedback_positive", confidence: 0.95 });
+      db.upsertAttribution({
+        ...attribution,
+        evidence: "agent_feedback_positive",
+        confidence: 0.95,
+      });
       db.upsertAttribution({ ...attribution, evidence: "tool_search_returned", confidence: 0.3 });
       const rows = db.getAttributionsByMemory("mem1");
       expect(rows).toHaveLength(1);
@@ -302,7 +317,11 @@ describe("MemoryDatabase", () => {
 
     it("explicit negative feedback overrides implicit positive attribution", () => {
       db.upsertAttribution({ ...attribution, evidence: "tool_get", confidence: 0.6 });
-      db.upsertAttribution({ ...attribution, evidence: "agent_feedback_negative", confidence: -0.5 });
+      db.upsertAttribution({
+        ...attribution,
+        evidence: "agent_feedback_negative",
+        confidence: -0.5,
+      });
       const rows = db.getAttributionsByMemory("mem1");
       expect(rows).toHaveLength(1);
       expect(rows[0].evidence).toBe("agent_feedback_negative");
@@ -311,14 +330,22 @@ describe("MemoryDatabase", () => {
 
     it("explicit negative feedback overrides auto_injected", () => {
       db.upsertAttribution({ ...attribution, evidence: "auto_injected", confidence: 0.15 });
-      db.upsertAttribution({ ...attribution, evidence: "agent_feedback_negative", confidence: -0.5 });
+      db.upsertAttribution({
+        ...attribution,
+        evidence: "agent_feedback_negative",
+        confidence: -0.5,
+      });
       const rows = db.getAttributionsByMemory("mem1");
       expect(rows[0].evidence).toBe("agent_feedback_negative");
       expect(rows[0].confidence).toBe(-0.5);
     });
 
     it("implicit attribution does not override explicit feedback", () => {
-      db.upsertAttribution({ ...attribution, evidence: "agent_feedback_negative", confidence: -0.5 });
+      db.upsertAttribution({
+        ...attribution,
+        evidence: "agent_feedback_negative",
+        confidence: -0.5,
+      });
       db.upsertAttribution({ ...attribution, evidence: "tool_get", confidence: 0.6 });
       const rows = db.getAttributionsByMemory("mem1");
       expect(rows[0].evidence).toBe("agent_feedback_negative");
@@ -326,16 +353,32 @@ describe("MemoryDatabase", () => {
     });
 
     it("higher explicit feedback overrides lower explicit feedback", () => {
-      db.upsertAttribution({ ...attribution, evidence: "agent_feedback_negative", confidence: -0.5 });
-      db.upsertAttribution({ ...attribution, evidence: "agent_feedback_positive", confidence: 0.95 });
+      db.upsertAttribution({
+        ...attribution,
+        evidence: "agent_feedback_negative",
+        confidence: -0.5,
+      });
+      db.upsertAttribution({
+        ...attribution,
+        evidence: "agent_feedback_positive",
+        confidence: 0.95,
+      });
       const rows = db.getAttributionsByMemory("mem1");
       expect(rows[0].evidence).toBe("agent_feedback_positive");
       expect(rows[0].confidence).toBe(0.95);
     });
 
     it("lower explicit feedback does not override higher explicit feedback", () => {
-      db.upsertAttribution({ ...attribution, evidence: "agent_feedback_positive", confidence: 0.95 });
-      db.upsertAttribution({ ...attribution, evidence: "agent_feedback_negative", confidence: -0.5 });
+      db.upsertAttribution({
+        ...attribution,
+        evidence: "agent_feedback_positive",
+        confidence: 0.95,
+      });
+      db.upsertAttribution({
+        ...attribution,
+        evidence: "agent_feedback_negative",
+        confidence: -0.5,
+      });
       const rows = db.getAttributionsByMemory("mem1");
       expect(rows[0].evidence).toBe("agent_feedback_positive");
       expect(rows[0].confidence).toBe(0.95);
@@ -356,7 +399,11 @@ describe("MemoryDatabase", () => {
     });
 
     it("only sets updated_at on actual promotion, not rejected upsert", () => {
-      db.upsertAttribution({ ...attribution, evidence: "agent_feedback_positive", confidence: 0.95 });
+      db.upsertAttribution({
+        ...attribution,
+        evidence: "agent_feedback_positive",
+        confidence: 0.95,
+      });
       const before = db.getAttributionsByMemory("mem1")[0].updated_at;
 
       db.upsertAttribution({
@@ -370,9 +417,21 @@ describe("MemoryDatabase", () => {
     });
 
     it("getAttributionsByMemory returns rows ordered by created_at ASC", () => {
-      db.upsertAttribution({ ...attribution, messageId: "msg1", createdAt: "2026-03-31T14:00:00Z" });
-      db.upsertAttribution({ ...attribution, messageId: "msg2", createdAt: "2026-03-31T12:00:00Z" });
-      db.upsertAttribution({ ...attribution, messageId: "msg3", createdAt: "2026-03-31T16:00:00Z" });
+      db.upsertAttribution({
+        ...attribution,
+        messageId: "msg1",
+        createdAt: "2026-03-31T14:00:00Z",
+      });
+      db.upsertAttribution({
+        ...attribution,
+        messageId: "msg2",
+        createdAt: "2026-03-31T12:00:00Z",
+      });
+      db.upsertAttribution({
+        ...attribution,
+        messageId: "msg3",
+        createdAt: "2026-03-31T16:00:00Z",
+      });
       const rows = db.getAttributionsByMemory("mem1");
       expect(rows).toHaveLength(3);
       expect(rows[0].message_id).toBe("msg2"); // earliest
@@ -380,9 +439,21 @@ describe("MemoryDatabase", () => {
     });
 
     it("getLatestAttributionByMemory returns most recent row", () => {
-      db.upsertAttribution({ ...attribution, messageId: "msg1", createdAt: "2026-03-31T14:00:00Z" });
-      db.upsertAttribution({ ...attribution, messageId: "msg2", createdAt: "2026-03-31T12:00:00Z" });
-      db.upsertAttribution({ ...attribution, messageId: "msg3", createdAt: "2026-03-31T16:00:00Z" });
+      db.upsertAttribution({
+        ...attribution,
+        messageId: "msg1",
+        createdAt: "2026-03-31T14:00:00Z",
+      });
+      db.upsertAttribution({
+        ...attribution,
+        messageId: "msg2",
+        createdAt: "2026-03-31T12:00:00Z",
+      });
+      db.upsertAttribution({
+        ...attribution,
+        messageId: "msg3",
+        createdAt: "2026-03-31T16:00:00Z",
+      });
       const latest = db.getLatestAttributionByMemory("mem1");
       expect(latest).not.toBeNull();
       expect(latest!.message_id).toBe("msg3");
@@ -445,8 +516,12 @@ describe("MemoryDatabase", () => {
     it("merges exposure provenance to new ID", () => {
       db.insertMemory(oldMem);
       db.insertExposure({
-        sessionId: "s1", turnId: "t1", memoryId: "old_id",
-        mode: "auto_injected", score: 0.8, retrievalMode: "hybrid",
+        sessionId: "s1",
+        turnId: "t1",
+        memoryId: "old_id",
+        mode: "auto_injected",
+        score: 0.8,
+        retrievalMode: "hybrid",
         createdAt: "2026-03-31T10:00:00Z",
       });
 
@@ -460,8 +535,9 @@ describe("MemoryDatabase", () => {
       db.insertMemory(oldMem);
       db.insertMemory({ ...oldMem, id: "new_id" });
 
-      expect(() => db.replaceMemoryId("old_id", "new_id", "new content"))
-        .toThrow("target memory already exists");
+      expect(() => db.replaceMemoryId("old_id", "new_id", "new content")).toThrow(
+        "target memory already exists",
+      );
     });
 
     it("drops self-association when old_id was linked to new_id", () => {
@@ -491,15 +567,21 @@ describe("MemoryDatabase", () => {
 
       // old_id has low confidence attribution
       db.upsertAttribution({
-        messageId: "msg1", memoryId: "old_id",
-        evidence: "tool_search_returned", confidence: 0.3,
-        turnId: "t1", createdAt: "2026-03-31T10:00:00Z",
+        messageId: "msg1",
+        memoryId: "old_id",
+        evidence: "tool_search_returned",
+        confidence: 0.3,
+        turnId: "t1",
+        createdAt: "2026-03-31T10:00:00Z",
       });
       // Pre-insert high-confidence attribution for new_id (simulates merge target)
       db.upsertAttribution({
-        messageId: "msg1", memoryId: "new_id",
-        evidence: "agent_feedback_positive", confidence: 0.95,
-        turnId: "t1", createdAt: "2026-03-31T10:00:00Z",
+        messageId: "msg1",
+        memoryId: "new_id",
+        evidence: "agent_feedback_positive",
+        confidence: 0.95,
+        turnId: "t1",
+        createdAt: "2026-03-31T10:00:00Z",
       });
 
       db.replaceMemoryId("old_id", "new_id", "new content");
@@ -647,14 +729,26 @@ describe("MemoryDatabase", () => {
   describe("getEmbeddingsByIds", () => {
     it("returns embeddings for specified IDs only", () => {
       db.insertMemory({
-        id: "a", type: "fact", content: "test", temporal_state: "none",
-        temporal_anchor: null, created_at: "2026-03-01T00:00:00Z",
-        strength: 1.0, source: "agent_tool", consolidated: false,
+        id: "a",
+        type: "fact",
+        content: "test",
+        temporal_state: "none",
+        temporal_anchor: null,
+        created_at: "2026-03-01T00:00:00Z",
+        strength: 1.0,
+        source: "agent_tool",
+        consolidated: false,
       });
       db.insertMemory({
-        id: "b", type: "fact", content: "test", temporal_state: "none",
-        temporal_anchor: null, created_at: "2026-03-01T00:00:00Z",
-        strength: 1.0, source: "agent_tool", consolidated: false,
+        id: "b",
+        type: "fact",
+        content: "test",
+        temporal_state: "none",
+        temporal_anchor: null,
+        created_at: "2026-03-01T00:00:00Z",
+        strength: 1.0,
+        source: "agent_tool",
+        consolidated: false,
       });
       db.setEmbedding("a", [1, 2, 3]);
       db.setEmbedding("b", [4, 5, 6]);
@@ -671,9 +765,15 @@ describe("MemoryDatabase", () => {
 
     it("skips IDs without embeddings", () => {
       db.insertMemory({
-        id: "noEmb", type: "fact", content: "test", temporal_state: "none",
-        temporal_anchor: null, created_at: "2026-03-01T00:00:00Z",
-        strength: 1.0, source: "agent_tool", consolidated: false,
+        id: "noEmb",
+        type: "fact",
+        content: "test",
+        temporal_state: "none",
+        temporal_anchor: null,
+        created_at: "2026-03-01T00:00:00Z",
+        strength: 1.0,
+        source: "agent_tool",
+        consolidated: false,
       });
 
       const map = db.getEmbeddingsByIds(["noEmb"]);

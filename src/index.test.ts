@@ -105,7 +105,9 @@ describe("tools", () => {
     const found = await tool("memory_search", { query: "boat" });
     expect(found).toMatchObject({ mode: "hybrid", results: [{ content: "The boat is blue" }] });
     expect(await tool("memory_get", { id: stored.id_short })).toMatchObject({ id: stored.id });
-    expect(await tool("memory_get", { id: "ffffffff" })).toMatchObject({ error: "Memory not found" });
+    expect(await tool("memory_get", { id: "ffffffff" })).toMatchObject({
+      error: "Memory not found",
+    });
     expect(await tool("memory_browse", {})).toHaveLength(1);
     await tool("memory_feedback", { memory_id: stored.id, rating: 5 });
     expect(readFileSync(join(dir, "memory", "retrieval.log"), "utf8")).toContain("feedback");
@@ -182,7 +184,10 @@ describe("schedule", () => {
     expect(await cron("What is new?")).toBeUndefined();
     expect(await cron(CONSOLIDATION, "user")).toBeUndefined();
     const prefixed = `[cron:123 Associative Memory Consolidation] ${CONSOLIDATION}`;
-    for (const [body, trigger] of [[prefixed, "cron"], [CONSOLIDATION, "heartbeat"]]) {
+    for (const [body, trigger] of [
+      [prefixed, "cron"],
+      [CONSOLIDATION, "heartbeat"],
+    ]) {
       expect(await cron(body, trigger)).toMatchObject({ handled: true, reply: undefined });
     }
     expect(await cron("__associative_memory_temporal_transitions__")).toMatchObject({
@@ -222,7 +227,10 @@ it("tells the agent about its tools and the user's preferences", async () => {
 it("warns about OpenClaw's own memory plugins when they are left on", () => {
   const entries = (memoryCore: boolean, activeMemory: boolean) => ({
     plugins: {
-      entries: { "memory-core": { enabled: memoryCore }, "active-memory": { enabled: activeMemory } },
+      entries: {
+        "memory-core": { enabled: memoryCore },
+        "active-memory": { enabled: activeMemory },
+      },
     },
   });
   expect(register({}, entries(true, true)).logger.warn).toHaveBeenCalledTimes(2);

@@ -110,9 +110,7 @@ export type ConsolidationResult = {
  * Concatenation is not acceptable — merging requires an LLM to produce
  * coherent, deduplicated content.
  */
-export async function runConsolidation(
-  params: ConsolidationParams,
-): Promise<ConsolidationResult> {
+export async function runConsolidation(params: ConsolidationParams): Promise<ConsolidationResult> {
   const start = Date.now();
   const log = params.logger ?? nullLogger;
   const signal = params.signal;
@@ -205,7 +203,8 @@ export async function runConsolidation(
   try {
     if (params.mergeContentProducer && !signal?.aborted) {
       const sourceMems = params.db.getMergeSources(
-        MERGE_SOURCE_MIN_STRENGTH, previousConsolidationAt,
+        MERGE_SOURCE_MIN_STRENGTH,
+        previousConsolidationAt,
       );
       const targetMems = params.db.getMergeTargets(MERGE_TARGET_MIN_STRENGTH);
 
@@ -216,7 +215,9 @@ export async function runConsolidation(
       const embeddingMap = params.db.getEmbeddingsByIds(uniqueIds);
 
       const toCandidate = (m: MemoryRow): MemoryCandidate => ({
-        id: m.id, content: m.content, type: m.type,
+        id: m.id,
+        content: m.content,
+        type: m.type,
         embedding: embeddingMap.get(m.id) ?? null,
       });
 
@@ -231,7 +232,12 @@ export async function runConsolidation(
         // results, so summary.merged stays accurate even when the deadline
         // fires mid-merge. A non-abort error still propagates here.
         const mergeOutcome = await executeMerges(
-          params.db, pairs, params.mergeContentProducer, params.embedder, log, signal,
+          params.db,
+          pairs,
+          params.mergeContentProducer,
+          params.embedder,
+          log,
+          signal,
         );
         summary.merged = mergeOutcome.results.length;
         aborted = mergeOutcome.aborted;

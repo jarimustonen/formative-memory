@@ -52,9 +52,7 @@ describe("memoryConfigSchema.parse", () => {
   });
 
   it("rejects unknown top-level keys", () => {
-    expect(() =>
-      memoryConfigSchema.parse({ unknownKey: true }),
-    ).toThrow("unknown keys");
+    expect(() => memoryConfigSchema.parse({ unknownKey: true })).toThrow("unknown keys");
   });
 
   it("rejects unknown embedding keys", () => {
@@ -66,15 +64,15 @@ describe("memoryConfigSchema.parse", () => {
   });
 
   it("rejects non-object embedding value (array)", () => {
-    expect(() =>
-      memoryConfigSchema.parse({ embedding: [] }),
-    ).toThrow("embedding must be an object");
+    expect(() => memoryConfigSchema.parse({ embedding: [] })).toThrow(
+      "embedding must be an object",
+    );
   });
 
   it("rejects non-object embedding value (string)", () => {
-    expect(() =>
-      memoryConfigSchema.parse({ embedding: "openai" }),
-    ).toThrow("embedding must be an object");
+    expect(() => memoryConfigSchema.parse({ embedding: "openai" })).toThrow(
+      "embedding must be an object",
+    );
   });
 
   it("ignores non-string provider (defaults to auto)", () => {
@@ -105,18 +103,18 @@ describe("memoryConfigSchema.parse", () => {
   });
 
   it("rejects invalid notification level string", () => {
-    expect(() =>
-      memoryConfigSchema.parse({ consolidation: { notification: "warn" } }),
-    ).toThrow("consolidation.notification must be one of");
+    expect(() => memoryConfigSchema.parse({ consolidation: { notification: "warn" } })).toThrow(
+      "consolidation.notification must be one of",
+    );
   });
 
   it("rejects non-string notification value", () => {
-    expect(() =>
-      memoryConfigSchema.parse({ consolidation: { notification: false } }),
-    ).toThrow("consolidation.notification must be a string");
-    expect(() =>
-      memoryConfigSchema.parse({ temporal: { notification: 1 } }),
-    ).toThrow("temporal.notification must be a string");
+    expect(() => memoryConfigSchema.parse({ consolidation: { notification: false } })).toThrow(
+      "consolidation.notification must be a string",
+    );
+    expect(() => memoryConfigSchema.parse({ temporal: { notification: 1 } })).toThrow(
+      "temporal.notification must be a string",
+    );
   });
 
   it("rejects non-object root", () => {

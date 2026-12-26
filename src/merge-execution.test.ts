@@ -61,7 +61,9 @@ describe("executeMerge", () => {
     // New memory exists
     const newMem = db.getMemory(result.newMemoryId);
     expect(newMem).not.toBeNull();
-    expect(newMem!.content).toBe("PostgreSQL is our database + We chose PostgreSQL for reliability");
+    expect(newMem!.content).toBe(
+      "PostgreSQL is our database + We chose PostgreSQL for reliability",
+    );
     expect(newMem!.source).toBe("consolidation");
     expect(newMem!.strength).toBe(1.0);
     expect(newMem!.consolidated).toBe(1);
@@ -179,9 +181,16 @@ describe("executeMerge", () => {
     insertMemory("mem-a", "content A");
     insertMemory("mem-b", "content B");
 
-    const failingEmbedder = async () => { throw new Error("API error"); };
+    const failingEmbedder = async () => {
+      throw new Error("API error");
+    };
 
-    const result = await executeMerge(db, makePair("mem-a", "mem-b"), stubProducer, failingEmbedder);
+    const result = await executeMerge(
+      db,
+      makePair("mem-a", "mem-b"),
+      stubProducer,
+      failingEmbedder,
+    );
 
     // Memory created without embedding — still searchable via FTS
     expect(db.getMemory(result.newMemoryId)).not.toBeNull();
@@ -201,101 +210,100 @@ describe("executeMerge", () => {
   it("throws if source memory does not exist", async () => {
     insertMemory("mem-a", "content A");
 
-    await expect(
-      executeMerge(db, makePair("mem-a", "nonexistent"), stubProducer),
-    ).rejects.toThrow("memory not found");
+    await expect(executeMerge(db, makePair("mem-a", "nonexistent"), stubProducer)).rejects.toThrow(
+      "memory not found",
+    );
   });
 });
 
-  describe("absorption", () => {
-    it("absorbs when merged content matches source A", async () => {
-      const memAContent = "User travels frequently to Germany";
-      const memAId = contentHash(memAContent);
-      insertMemory(memAId, memAContent, { strength: 0.7 });
-      insertMemory("mem-b", "User traveled to Germany last week");
+describe("absorption", () => {
+  it("absorbs when merged content matches source A", async () => {
+    const memAContent = "User travels frequently to Germany";
+    const memAId = contentHash(memAContent);
+    insertMemory(memAId, memAContent, { strength: 0.7 });
+    insertMemory("mem-b", "User traveled to Germany last week");
 
-      // Producer returns A's exact content (A is already the best expression)
-      const absorbingProducer: MergeContentProducer = async () => ({
-        content: memAContent,
-        type: "fact",
-      });
-
-      const result = await executeMerge(
-        db, makePair(memAId, "mem-b"), absorbingProducer,
-      );
-
-      // A is the canonical result
-      expect(result.newMemoryId).toBe(memAId);
-      expect(result.absorbedInto).toBe(memAId);
-
-      // A's strength boosted to 1.0
-      expect(db.getMemory(memAId)!.strength).toBe(1.0);
-
-      // B is weakened (original)
-      expect(db.getMemory("mem-b")!.strength).toBeCloseTo(0.8 * 0.3, 5);
+    // Producer returns A's exact content (A is already the best expression)
+    const absorbingProducer: MergeContentProducer = async () => ({
+      content: memAContent,
+      type: "fact",
     });
 
-    it("absorbs and deletes intermediate source", async () => {
-      const memAContent = "Canonical fact about database";
-      const memAId = contentHash(memAContent);
-      insertMemory(memAId, memAContent);
-      insertMemory("mem-c", "Prior consolidation version", { source: "consolidation" });
+    const result = await executeMerge(db, makePair(memAId, "mem-b"), absorbingProducer);
 
-      const absorbingProducer: MergeContentProducer = async () => ({
-        content: memAContent,
-        type: "fact",
-      });
+    // A is the canonical result
+    expect(result.newMemoryId).toBe(memAId);
+    expect(result.absorbedInto).toBe(memAId);
 
-      const result = await executeMerge(
-        db, makePair(memAId, "mem-c"), absorbingProducer,
-      );
+    // A's strength boosted to 1.0
+    expect(db.getMemory(memAId)!.strength).toBe(1.0);
 
-      expect(result.absorbedInto).toBe(memAId);
-      expect(result.intermediatesDeleted).toContain("mem-c");
-      expect(db.getMemory("mem-c")).toBeNull();
-      expect(db.getAlias("mem-c")).toBe(memAId);
-    });
-
-    it("inherits associations from absorbed source", async () => {
-      const memAContent = "Main fact";
-      const memAId = contentHash(memAContent);
-      insertMemory(memAId, memAContent);
-      insertMemory("mem-b", "Duplicate fact");
-      insertMemory("mem-x", "Neighbor");
-
-      // B has association to X
-      db.upsertAssociation("mem-b", "mem-x", 0.5, "2026-03-01T00:00:00Z");
-
-      const absorbingProducer: MergeContentProducer = async () => ({
-        content: memAContent,
-        type: "fact",
-      });
-
-      await executeMerge(db, makePair(memAId, "mem-b"), absorbingProducer);
-
-      // A inherits B's association to X
-      expect(db.getAssociationWeight(memAId, "mem-x")).toBeGreaterThan(0);
-    });
-
-    it("does not generate embedding for absorption (reuses existing)", async () => {
-      const memAContent = "Existing content";
-      const memAId = contentHash(memAContent);
-      insertMemory(memAId, memAContent);
-      insertMemory("mem-b", "Duplicate");
-
-      let embedderCalled = false;
-      const trackingEmbedder = async () => { embedderCalled = true; return [0.1]; };
-
-      const absorbingProducer: MergeContentProducer = async () => ({
-        content: memAContent,
-        type: "fact",
-      });
-
-      await executeMerge(db, makePair(memAId, "mem-b"), absorbingProducer, trackingEmbedder);
-
-      expect(embedderCalled).toBe(false);
-    });
+    // B is weakened (original)
+    expect(db.getMemory("mem-b")!.strength).toBeCloseTo(0.8 * 0.3, 5);
   });
+
+  it("absorbs and deletes intermediate source", async () => {
+    const memAContent = "Canonical fact about database";
+    const memAId = contentHash(memAContent);
+    insertMemory(memAId, memAContent);
+    insertMemory("mem-c", "Prior consolidation version", { source: "consolidation" });
+
+    const absorbingProducer: MergeContentProducer = async () => ({
+      content: memAContent,
+      type: "fact",
+    });
+
+    const result = await executeMerge(db, makePair(memAId, "mem-c"), absorbingProducer);
+
+    expect(result.absorbedInto).toBe(memAId);
+    expect(result.intermediatesDeleted).toContain("mem-c");
+    expect(db.getMemory("mem-c")).toBeNull();
+    expect(db.getAlias("mem-c")).toBe(memAId);
+  });
+
+  it("inherits associations from absorbed source", async () => {
+    const memAContent = "Main fact";
+    const memAId = contentHash(memAContent);
+    insertMemory(memAId, memAContent);
+    insertMemory("mem-b", "Duplicate fact");
+    insertMemory("mem-x", "Neighbor");
+
+    // B has association to X
+    db.upsertAssociation("mem-b", "mem-x", 0.5, "2026-03-01T00:00:00Z");
+
+    const absorbingProducer: MergeContentProducer = async () => ({
+      content: memAContent,
+      type: "fact",
+    });
+
+    await executeMerge(db, makePair(memAId, "mem-b"), absorbingProducer);
+
+    // A inherits B's association to X
+    expect(db.getAssociationWeight(memAId, "mem-x")).toBeGreaterThan(0);
+  });
+
+  it("does not generate embedding for absorption (reuses existing)", async () => {
+    const memAContent = "Existing content";
+    const memAId = contentHash(memAContent);
+    insertMemory(memAId, memAContent);
+    insertMemory("mem-b", "Duplicate");
+
+    let embedderCalled = false;
+    const trackingEmbedder = async () => {
+      embedderCalled = true;
+      return [0.1];
+    };
+
+    const absorbingProducer: MergeContentProducer = async () => ({
+      content: memAContent,
+      type: "fact",
+    });
+
+    await executeMerge(db, makePair(memAId, "mem-b"), absorbingProducer, trackingEmbedder);
+
+    expect(embedderCalled).toBe(false);
+  });
+});
 
 // -- executeMerges --
 
@@ -342,21 +350,13 @@ describe("executeMerges", () => {
     insertMemory("mem-b", "original B");
 
     // First merge
-    const { results: r1 } = await executeMerges(
-      db,
-      [makePair("mem-a", "mem-b")],
-      stubProducer,
-    );
+    const { results: r1 } = await executeMerges(db, [makePair("mem-a", "mem-b")], stubProducer);
     const result1 = r1[0];
     const cId = result1.newMemoryId;
 
     // Now merge C (intermediate) with D
     insertMemory("mem-d", "original D");
-    const { results: r2 } = await executeMerges(
-      db,
-      [makePair(cId, "mem-d")],
-      stubProducer,
-    );
+    const { results: r2 } = await executeMerges(db, [makePair(cId, "mem-d")], stubProducer);
     const result2 = r2[0];
 
     // C should be deleted (intermediate), D weakened (original)

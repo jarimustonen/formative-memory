@@ -118,7 +118,9 @@ export function applyCatchUpDecay(
     const effectiveGlobal = Math.min(globalCycles, MAX_CATCHUP_CYCLES);
     const associationFactor = Math.pow(DECAY_ASSOCIATION, effectiveGlobal);
     if (debug) {
-      log.debug(`catch-up decay: associations ×${associationFactor.toFixed(4)} (${effectiveGlobal} cycles)`);
+      log.debug(
+        `catch-up decay: associations ×${associationFactor.toFixed(4)} (${effectiveGlobal} cycles)`,
+      );
     }
     db.decayAllAssociationWeights(associationFactor);
   }
@@ -154,8 +156,7 @@ export function applyReinforcement(db: MemoryDatabase, log: Logger = nullLogger)
   for (const attr of pendingAttrs) {
     // Deterministic mode_weight: same turn exposure, or default hybrid
     const retrievalMode = db.getExposureRetrievalMode(attr.memory_id, attr.turn_id);
-    const modeWeight =
-      retrievalMode === "bm25_only" ? MODE_WEIGHT_BM25_ONLY : MODE_WEIGHT_HYBRID;
+    const modeWeight = retrievalMode === "bm25_only" ? MODE_WEIGHT_BM25_ONLY : MODE_WEIGHT_HYBRID;
 
     const reinforcement = ETA * attr.confidence * modeWeight;
 
@@ -201,7 +202,9 @@ export function applyReinforcement(db: MemoryDatabase, log: Logger = nullLogger)
       log.info(`reinforce: ${count} memories updated from ${pendingAttrs.length} attributions`);
     }
     if (notableSuppressed > 0) {
-      log.info(`reinforce: ${notableSuppressed} additional notable reinforcements (enable debug for details)`);
+      log.info(
+        `reinforce: ${notableSuppressed} additional notable reinforcements (enable debug for details)`,
+      );
     }
 
     return count;
@@ -305,7 +308,10 @@ function modesEqual(a: string[], b: string[]): boolean {
  *
  * Returns count of associations updated.
  */
-export function updateCoRetrievalAssociations(db: MemoryDatabase, log: Logger = nullLogger): number {
+export function updateCoRetrievalAssociations(
+  db: MemoryDatabase,
+  log: Logger = nullLogger,
+): number {
   const lastConsolidationAt = db.getState("last_consolidation_at");
   const groups = db.getCoRetrievalGroupsWithModes(lastConsolidationAt);
   const now = new Date().toISOString();
@@ -338,7 +344,9 @@ export function updateCoRetrievalAssociations(db: MemoryDatabase, log: Logger = 
   }
 
   if (count > 0) {
-    log.info(`associate: ${count} co-retrieval associations updated (${crossChannelCount} cross-channel) from ${groups.length} turn groups`);
+    log.info(
+      `associate: ${count} co-retrieval associations updated (${crossChannelCount} cross-channel) from ${groups.length} turn groups`,
+    );
   }
 
   return count;
@@ -425,7 +433,10 @@ export const PRUNE_ASSOCIATION_THRESHOLD = 0.01;
  *
  * Returns count of memories pruned.
  */
-export function applyPruning(db: MemoryDatabase, log: Logger = nullLogger): { memoriesPruned: number; associationsPruned: number } {
+export function applyPruning(
+  db: MemoryDatabase,
+  log: Logger = nullLogger,
+): { memoriesPruned: number; associationsPruned: number } {
   const allMemories = db.getAllMemories();
   const debug = log.isDebugEnabled();
   let memoriesPruned = 0;
@@ -453,7 +464,9 @@ export function applyPruning(db: MemoryDatabase, log: Logger = nullLogger): { me
     log.info(`prune: ${memoriesPruned} memories, ${associationsPruned} associations removed`);
   }
   if (suppressed > 0) {
-    log.info(`prune: ${suppressed} additional memories pruned (per-item logs suppressed; enable debug for details)`);
+    log.info(
+      `prune: ${suppressed} additional memories pruned (per-item logs suppressed; enable debug for details)`,
+    );
   }
 
   return { memoriesPruned, associationsPruned };
@@ -510,7 +523,9 @@ export function applyTemporalTransitions(db: MemoryDatabase, log: Logger = nullL
     log.info(`temporal: ${count} memories transitioned`);
   }
   if (suppressed > 0) {
-    log.info(`temporal: ${suppressed} additional transitions (per-item logs suppressed; enable debug for details)`);
+    log.info(
+      `temporal: ${suppressed} additional transitions (per-item logs suppressed; enable debug for details)`,
+    );
   }
 
   return count;
@@ -548,7 +563,11 @@ export function promoteWorkingToConsolidated(db: MemoryDatabase): number {
  *
  * Returns count of exposure rows deleted.
  */
-export function provenanceGC(db: MemoryDatabase, cutoffDays = 30, log: Logger = nullLogger): number {
+export function provenanceGC(
+  db: MemoryDatabase,
+  cutoffDays = 30,
+  log: Logger = nullLogger,
+): number {
   const cutoffDate = new Date(Date.now() - cutoffDays * 24 * 60 * 60 * 1000).toISOString();
   const count = db.deleteExposuresOlderThan(cutoffDate);
   db.deleteFinishedTurnsOlderThan(cutoffDate);
@@ -557,4 +576,3 @@ export function provenanceGC(db: MemoryDatabase, cutoffDays = 30, log: Logger = 
   }
   return count;
 }
-

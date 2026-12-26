@@ -127,7 +127,8 @@ describe("discoverMemoryFiles", () => {
 // -- segmentMarkdown --
 
 describe("segmentMarkdown", () => {
-  const pad = " This is additional text to ensure the segment exceeds the minimum character threshold of two hundred characters for standalone segments in the import preprocessor.";
+  const pad =
+    " This is additional text to ensure the segment exceeds the minimum character threshold of two hundred characters for standalone segments in the import preprocessor.";
 
   it("segments by H1/H2/H3 headings", () => {
     const content = `# Section One
@@ -169,8 +170,10 @@ Section content here.`;
   });
 
   it("splits large segments by paragraph", () => {
-    const paragraphs = Array.from({ length: 10 }, (_, i) =>
-      `Paragraph ${i + 1}: ${"Lorem ipsum dolor sit amet, consectetur adipiscing elit. ".repeat(5)}`,
+    const paragraphs = Array.from(
+      { length: 10 },
+      (_, i) =>
+        `Paragraph ${i + 1}: ${"Lorem ipsum dolor sit amet, consectetur adipiscing elit. ".repeat(5)}`,
     );
     const content = `# Big Section\n\n${paragraphs.join("\n\n")}`;
 
@@ -242,7 +245,8 @@ This is the real content after frontmatter, and it should be parsed correctly wi
   });
 
   it("strips frontmatter with CRLF line endings", () => {
-    const content = "---\r\nname: test\r\n---\r\n\r\n# Content\r\n\r\nBody text after CRLF frontmatter that is long enough to be a standalone segment.";
+    const content =
+      "---\r\nname: test\r\n---\r\n\r\n# Content\r\n\r\nBody text after CRLF frontmatter that is long enough to be a standalone segment.";
 
     const segments = segmentMarkdown(content, join(tmpDir, "MEMORY.md"), tmpDir);
     expect(segments.length).toBeGreaterThanOrEqual(1);
@@ -251,7 +255,8 @@ This is the real content after frontmatter, and it should be parsed correctly wi
   });
 
   it("strips frontmatter with BOM", () => {
-    const content = "\uFEFF---\nname: test\n---\n\n# Content\n\nBody text after BOM frontmatter that is long enough to be a standalone segment.";
+    const content =
+      "\uFEFF---\nname: test\n---\n\n# Content\n\nBody text after BOM frontmatter that is long enough to be a standalone segment.";
 
     const segments = segmentMarkdown(content, join(tmpDir, "MEMORY.md"), tmpDir);
     expect(segments.length).toBeGreaterThanOrEqual(1);
@@ -493,9 +498,15 @@ Today we discussed the migration plan and decided to use a two-phase approach fo
   });
 
   it("assigns globally unique segment IDs", () => {
-    writeFileSync(join(tmpDir, "MEMORY.md"), "# A\n\nContent for section A that is long enough.\n\n# B\n\nContent for section B that is long enough.");
+    writeFileSync(
+      join(tmpDir, "MEMORY.md"),
+      "# A\n\nContent for section A that is long enough.\n\n# B\n\nContent for section B that is long enough.",
+    );
     mkdirSync(join(tmpDir, "memory"));
-    writeFileSync(join(tmpDir, "memory", "note.md"), "# C\n\nContent for section C that is long enough.");
+    writeFileSync(
+      join(tmpDir, "memory", "note.md"),
+      "# C\n\nContent for section C that is long enough.",
+    );
 
     const result = prepareImport(tmpDir);
 
@@ -517,9 +528,15 @@ Today we discussed the migration plan and decided to use a two-phase approach fo
   });
 
   it("includes correct file metadata", () => {
-    writeFileSync(join(tmpDir, "MEMORY.md"), "# Facts\n\nSome important project facts that should be remembered across sessions.");
+    writeFileSync(
+      join(tmpDir, "MEMORY.md"),
+      "# Facts\n\nSome important project facts that should be remembered across sessions.",
+    );
     mkdirSync(join(tmpDir, "memory"));
-    writeFileSync(join(tmpDir, "memory", "2026-04-01.md"), "# Notes\n\nDaily notes from this particular day with enough content.");
+    writeFileSync(
+      join(tmpDir, "memory", "2026-04-01.md"),
+      "# Notes\n\nDaily notes from this particular day with enough content.",
+    );
 
     const result = prepareImport(tmpDir);
 
@@ -535,7 +552,10 @@ Today we discussed the migration plan and decided to use a two-phase approach fo
   });
 
   it("continues on unreadable files and collects errors", () => {
-    writeFileSync(join(tmpDir, "MEMORY.md"), "# Good\n\nThis file is readable and should be processed successfully.");
+    writeFileSync(
+      join(tmpDir, "MEMORY.md"),
+      "# Good\n\nThis file is readable and should be processed successfully.",
+    );
     mkdirSync(join(tmpDir, "memory"));
     const badFile = join(tmpDir, "memory", "bad.md");
     writeFileSync(badFile, "# Bad");
@@ -650,7 +670,11 @@ describe("parseSessionJsonl", () => {
     const content = [
       sessionHeader("sess1", "2026-03-15T10:00:00Z"),
       messageLine("user", "What database do we use?", "2026-03-15T10:00:01Z"),
-      messageLine("assistant", "We use PostgreSQL with WAL mode for optimal concurrent reads. The database is configured with connection pooling via PgBouncer.", "2026-03-15T10:00:02Z"),
+      messageLine(
+        "assistant",
+        "We use PostgreSQL with WAL mode for optimal concurrent reads. The database is configured with connection pooling via PgBouncer.",
+        "2026-03-15T10:00:02Z",
+      ),
     ].join("\n");
 
     const filePath = join(sessDir, "sess1.jsonl");
@@ -679,7 +703,11 @@ describe("parseSessionJsonl", () => {
           content: [{ type: "text", text: "file contents here" }],
         },
       }),
-      messageLine("assistant", "The file contains configuration settings for the database connection pool and retry logic.", "2026-03-15T10:00:03Z"),
+      messageLine(
+        "assistant",
+        "The file contains configuration settings for the database connection pool and retry logic.",
+        "2026-03-15T10:00:03Z",
+      ),
     ].join("\n");
 
     const filePath = join(sessDir, "sess1.jsonl");
@@ -704,7 +732,10 @@ describe("parseSessionJsonl", () => {
           role: "assistant",
           content: [
             { type: "thinking", text: "Let me think about this..." },
-            { type: "text", text: "I found and fixed the authentication bug. The issue was in the token validation logic." },
+            {
+              type: "text",
+              text: "I found and fixed the authentication bug. The issue was in the token validation logic.",
+            },
             { type: "toolCall", name: "edit_file", input: {} },
           ],
         },
@@ -728,9 +759,16 @@ describe("parseSessionJsonl", () => {
       JSON.stringify({
         type: "message",
         timestamp: "2026-03-15T10:00:01Z",
-        message: { role: "user", content: "Plain string content that should be extracted correctly" },
+        message: {
+          role: "user",
+          content: "Plain string content that should be extracted correctly",
+        },
       }),
-      messageLine("assistant", "Response to the plain string message with enough detail to be useful.", "2026-03-15T10:00:02Z"),
+      messageLine(
+        "assistant",
+        "Response to the plain string message with enough detail to be useful.",
+        "2026-03-15T10:00:02Z",
+      ),
     ].join("\n");
 
     const filePath = join(sessDir, "sess1.jsonl");
@@ -789,9 +827,17 @@ describe("parseSessionJsonl", () => {
     const content = [
       sessionHeader("sess1", "2026-03-15T10:00:00Z"),
       "this is not valid JSON",
-      messageLine("user", "Valid message that should be parsed after the malformed line", "2026-03-15T10:00:01Z"),
+      messageLine(
+        "user",
+        "Valid message that should be parsed after the malformed line",
+        "2026-03-15T10:00:01Z",
+      ),
       "{incomplete json",
-      messageLine("assistant", "Another valid response with enough content to be meaningful for the import.", "2026-03-15T10:00:02Z"),
+      messageLine(
+        "assistant",
+        "Another valid response with enough content to be meaningful for the import.",
+        "2026-03-15T10:00:02Z",
+      ),
     ].join("\n");
 
     const filePath = join(sessDir, "sess1.jsonl");
@@ -857,7 +903,11 @@ describe("prepareImport with sessionsDir", () => {
     const sessionContent = [
       sessionHeader("sess1", "2026-03-20T10:00:00Z"),
       messageLine("user", "How is the database configured?", "2026-03-20T10:00:01Z"),
-      messageLine("assistant", "The database uses SQLite with WAL mode and connection pooling configured via the memory manager.", "2026-03-20T10:00:02Z"),
+      messageLine(
+        "assistant",
+        "The database uses SQLite with WAL mode and connection pooling configured via the memory manager.",
+        "2026-03-20T10:00:02Z",
+      ),
     ].join("\n");
     writeFileSync(join(sessDir, "sess1.jsonl"), sessionContent);
 
@@ -886,7 +936,11 @@ describe("prepareImport with sessionsDir", () => {
     const sessionContent = [
       sessionHeader("sess1", "2026-03-20T10:00:00Z"),
       messageLine("user", "Question that is long enough to be a segment", "2026-03-20T10:00:01Z"),
-      messageLine("assistant", "Answer that provides enough detail to be meaningful", "2026-03-20T10:00:02Z"),
+      messageLine(
+        "assistant",
+        "Answer that provides enough detail to be meaningful",
+        "2026-03-20T10:00:02Z",
+      ),
     ].join("\n");
     writeFileSync(join(sessDir, "sess1.jsonl"), sessionContent);
 
@@ -910,10 +964,7 @@ describe("prepareImport with sessionsDir", () => {
     writeFileSync(badFile, "{}");
     chmodSync(badFile, 0o000);
 
-    writeFileSync(
-      join(tmpDir, "MEMORY.md"),
-      "# Facts\n\nSome content that is long enough.",
-    );
+    writeFileSync(join(tmpDir, "MEMORY.md"), "# Facts\n\nSome content that is long enough.");
 
     const result = prepareImport(tmpDir, undefined, sessDir);
 
@@ -978,8 +1029,16 @@ describe("parseSessionJsonl edge cases", () => {
     const content = [
       sessionHeader("sess1", "2026-03-15T10:00:00Z"),
       messageLine("user", "What is the project about?", "2026-03-15T10:00:01Z"),
-      JSON.stringify({ type: "compaction", timestamp: "2026-03-15T10:00:02Z", summary: "Earlier conversation..." }),
-      messageLine("assistant", "The project is about building an associative memory system for AI agents.", "2026-03-15T10:00:03Z"),
+      JSON.stringify({
+        type: "compaction",
+        timestamp: "2026-03-15T10:00:02Z",
+        summary: "Earlier conversation...",
+      }),
+      messageLine(
+        "assistant",
+        "The project is about building an associative memory system for AI agents.",
+        "2026-03-15T10:00:03Z",
+      ),
     ].join("\n");
 
     const filePath = join(sessDir, "sess1.jsonl");
@@ -996,11 +1055,23 @@ describe("parseSessionJsonl edge cases", () => {
 
     const content = [
       sessionHeader("sess1", "2026-03-15T10:00:00Z"),
-      JSON.stringify({ type: "branch_summary", timestamp: "2026-03-15T10:00:01Z", summary: "Branch context" }),
+      JSON.stringify({
+        type: "branch_summary",
+        timestamp: "2026-03-15T10:00:01Z",
+        summary: "Branch context",
+      }),
       JSON.stringify({ type: "custom", timestamp: "2026-03-15T10:00:02Z", data: { key: "value" } }),
-      JSON.stringify({ type: "custom_message", timestamp: "2026-03-15T10:00:03Z", message: { role: "assistant", content: "injected" } }),
+      JSON.stringify({
+        type: "custom_message",
+        timestamp: "2026-03-15T10:00:03Z",
+        message: { role: "assistant", content: "injected" },
+      }),
       messageLine("user", "Visible user message that should be extracted", "2026-03-15T10:00:04Z"),
-      messageLine("assistant", "Visible assistant response that should also be extracted.", "2026-03-15T10:00:05Z"),
+      messageLine(
+        "assistant",
+        "Visible assistant response that should also be extracted.",
+        "2026-03-15T10:00:05Z",
+      ),
     ].join("\n");
 
     const filePath = join(sessDir, "sess1.jsonl");
@@ -1131,7 +1202,11 @@ describe("parseSessionJsonl edge cases", () => {
 
     const content = [
       sessionHeader("sess1", "2026-03-15T10:00:00Z"),
-      messageLine("user", "Multi-part question about the system architecture", "2026-03-15T10:00:01Z"),
+      messageLine(
+        "user",
+        "Multi-part question about the system architecture",
+        "2026-03-15T10:00:01Z",
+      ),
       JSON.stringify({
         type: "message",
         timestamp: "2026-03-15T10:00:02Z",
@@ -1160,8 +1235,16 @@ describe("parseSessionJsonl edge cases", () => {
 
     const content = [
       sessionHeader("sess1", "2026-03-15T10:00:00Z"),
-      messageLine("user", "Mikä on projektin tietokanta? Ääkköset: ä, ö, å toimivat.", "2026-03-15T10:00:01Z"),
-      messageLine("assistant", "Käytetään SQLiteä WAL-tilassa. Erikoismerkit: € ja ™ mukana.", "2026-03-15T10:00:02Z"),
+      messageLine(
+        "user",
+        "Mikä on projektin tietokanta? Ääkköset: ä, ö, å toimivat.",
+        "2026-03-15T10:00:01Z",
+      ),
+      messageLine(
+        "assistant",
+        "Käytetään SQLiteä WAL-tilassa. Erikoismerkit: € ja ™ mukana.",
+        "2026-03-15T10:00:02Z",
+      ),
     ].join("\n");
 
     const filePath = join(sessDir, "sess1.jsonl");
@@ -1181,8 +1264,16 @@ describe("parseSessionJsonl edge cases", () => {
     // Session spanning two days
     const content = [
       sessionHeader("sess1", "2026-03-15T23:55:00Z"),
-      messageLine("user", "Late night question about deployment procedures and rollback strategy. ".repeat(3), "2026-03-15T23:55:01Z"),
-      messageLine("assistant", "Here is the deployment process with rollback steps and monitoring checks. ".repeat(3), "2026-03-16T00:05:01Z"),
+      messageLine(
+        "user",
+        "Late night question about deployment procedures and rollback strategy. ".repeat(3),
+        "2026-03-15T23:55:01Z",
+      ),
+      messageLine(
+        "assistant",
+        "Here is the deployment process with rollback steps and monitoring checks. ".repeat(3),
+        "2026-03-16T00:05:01Z",
+      ),
     ].join("\n");
 
     const filePath = join(sessDir, "sess1.jsonl");
@@ -1199,7 +1290,11 @@ describe("parseSessionJsonl edge cases", () => {
     const content = [
       JSON.stringify({ type: "session", id: "sess1", cwd: "/tmp" }),
       messageLine("user", "Question without session timestamp context", "2026-04-01T10:00:01Z"),
-      messageLine("assistant", "Answer derived from message-level timestamp only.", "2026-04-01T10:00:02Z"),
+      messageLine(
+        "assistant",
+        "Answer derived from message-level timestamp only.",
+        "2026-04-01T10:00:02Z",
+      ),
     ].join("\n");
 
     const filePath = join(sessDir, "sess1.jsonl");
@@ -1239,7 +1334,11 @@ describe("parseSessionJsonl edge cases", () => {
       sessionHeader("sess1", "2026-03-15T10:00:00Z"),
       messageLine("user", "First part of my question", "2026-03-15T10:00:01Z"),
       messageLine("user", "Actually, let me rephrase that", "2026-03-15T10:00:02Z"),
-      messageLine("assistant", "Here is the answer to your rephrased question.", "2026-03-15T10:00:03Z"),
+      messageLine(
+        "assistant",
+        "Here is the answer to your rephrased question.",
+        "2026-03-15T10:00:03Z",
+      ),
     ].join("\n");
 
     const filePath = join(sessDir, "sess1.jsonl");
@@ -1275,7 +1374,9 @@ describe("parseSessionJsonl edge cases", () => {
 
 describe("runMigration with sessionsDir", () => {
   /** Simulate LLM extraction — returns a canned JSON array of facts. */
-  function fakeLlmCall(facts: Array<{ type: string; content: string }>): (prompt: string) => Promise<string> {
+  function fakeLlmCall(
+    facts: Array<{ type: string; content: string }>,
+  ): (prompt: string) => Promise<string> {
     return async () => JSON.stringify(facts);
   }
 
@@ -1306,7 +1407,11 @@ describe("runMigration with sessionsDir", () => {
     const sessionContent = [
       sessionHeader("sess1", "2026-03-20T10:00:00Z"),
       messageLine("user", "What testing framework do we use?", "2026-03-20T10:00:01Z"),
-      messageLine("assistant", "We use vitest for all unit and integration tests with coverage via v8.", "2026-03-20T10:00:02Z"),
+      messageLine(
+        "assistant",
+        "We use vitest for all unit and integration tests with coverage via v8.",
+        "2026-03-20T10:00:02Z",
+      ),
     ].join("\n");
     writeFileSync(join(sessDir, "sess1.jsonl"), sessionContent);
 
@@ -1330,7 +1435,9 @@ describe("runMigration with sessionsDir", () => {
     expect(result.status).toBe("completed");
     expect(result.segmentsImported).toBeGreaterThanOrEqual(1);
     // The extracted fact (not raw dialogue) should be stored
-    expect(stored.some((s) => s.content === "Project uses vitest for testing with v8 coverage")).toBe(true);
+    expect(
+      stored.some((s) => s.content === "Project uses vitest for testing with v8 coverage"),
+    ).toBe(true);
     expect(stored.some((s) => s.type === "work")).toBe(true);
     expect(stored.every((s) => s.source === "import")).toBe(true);
   });
@@ -1362,9 +1469,7 @@ describe("runMigration with sessionsDir", () => {
       },
       ...deps,
       sessionsDir: sessDir,
-      llmCall: fakeLlmCall([
-        { type: "work", content: "Project uses SQLite with WAL mode" },
-      ]),
+      llmCall: fakeLlmCall([{ type: "work", content: "Project uses SQLite with WAL mode" }]),
     });
 
     expect(result.status).toBe("completed");
@@ -1396,7 +1501,7 @@ describe("runMigration with sessionsDir", () => {
       },
       ...deps,
       sessionsDir: sessDir,
-      llmCall: fakeLlmCall([]),  // LLM returns empty — nothing worth remembering
+      llmCall: fakeLlmCall([]), // LLM returns empty — nothing worth remembering
     });
 
     // No facts extracted → nothing stored from session
@@ -1409,7 +1514,11 @@ describe("runMigration with sessionsDir", () => {
     const sessionContent = [
       sessionHeader("sess1", "2026-03-20T10:00:00Z"),
       messageLine("user", "What database do we use?", "2026-03-20T10:00:01Z"),
-      messageLine("assistant", "We use SQLite with WAL mode for the memory database.", "2026-03-20T10:00:02Z"),
+      messageLine(
+        "assistant",
+        "We use SQLite with WAL mode for the memory database.",
+        "2026-03-20T10:00:02Z",
+      ),
     ].join("\n");
     writeFileSync(join(sessDir, "sess1.jsonl"), sessionContent);
 
@@ -1455,9 +1564,7 @@ describe("runMigration with sessionsDir", () => {
       updateStrength: (id, strength) => strengthUpdates.set(id, strength),
       ...deps,
       sessionsDir: sessDir,
-      llmCall: fakeLlmCall([
-        { type: "work", content: "CI/CD uses GitHub Actions" },
-      ]),
+      llmCall: fakeLlmCall([{ type: "work", content: "CI/CD uses GitHub Actions" }]),
     });
 
     // 30 days old → strength should be decayed (0.977^30 ≈ 0.498)
@@ -1491,10 +1598,7 @@ describe("runMigration with sessionsDir", () => {
   });
 
   it("does not send markdown segments through extraction", async () => {
-    writeFileSync(
-      join(tmpDir, "MEMORY.md"),
-      "# Facts\n\nThe project uses TypeScript.",
-    );
+    writeFileSync(join(tmpDir, "MEMORY.md"), "# Facts\n\nThe project uses TypeScript.");
 
     let llmCallCount = 0;
     const deps = baseDeps();
@@ -1504,7 +1608,10 @@ describe("runMigration with sessionsDir", () => {
       stateDir: tmpDir,
       store: async () => ({ id: deps.nextId() }),
       ...deps,
-      llmCall: async () => { llmCallCount++; return "[]"; },
+      llmCall: async () => {
+        llmCallCount++;
+        return "[]";
+      },
       // No sessionsDir → no session segments
     });
 

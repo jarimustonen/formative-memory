@@ -121,9 +121,15 @@ describe("reconcileCronJob", () => {
     const calls: Record<string, any[][]> = { add: [], update: [], remove: [] };
     return {
       calls,
-      add: vi.fn(async (...args: any[]) => { calls.add.push(args); }),
-      update: vi.fn(async (...args: any[]) => { calls.update.push(args); }),
-      remove: vi.fn(async (...args: any[]) => { calls.remove.push(args); }),
+      add: vi.fn(async (...args: any[]) => {
+        calls.add.push(args);
+      }),
+      update: vi.fn(async (...args: any[]) => {
+        calls.update.push(args);
+      }),
+      remove: vi.fn(async (...args: any[]) => {
+        calls.remove.push(args);
+      }),
     };
   }
 
@@ -348,15 +354,43 @@ describe("reconcileCronJob", () => {
 
   it("continues pruning when one duplicate removal fails", async () => {
     const cron = makeCron();
-    cron.remove = vi.fn()
+    cron.remove = vi
+      .fn()
       .mockRejectedValueOnce(new Error("network error"))
       .mockResolvedValueOnce(undefined) as any;
 
     const desired = makeDesired();
     const jobs = [
-      { id: "a", description: `${TAG}`, createdAtMs: 1, schedule: { expr: "0 3 * * *" }, wakeMode: "now", enabled: true, payload: { kind: "systemEvent", text: "__test_token__" }, sessionTarget: "main" },
-      { id: "b", description: `${TAG}`, createdAtMs: 2, schedule: { expr: "0 3 * * *" }, wakeMode: "now", enabled: true, payload: { kind: "systemEvent", text: "__test_token__" }, sessionTarget: "main" },
-      { id: "c", description: `${TAG}`, createdAtMs: 3, schedule: { expr: "0 3 * * *" }, wakeMode: "now", enabled: true, payload: { kind: "systemEvent", text: "__test_token__" }, sessionTarget: "main" },
+      {
+        id: "a",
+        description: `${TAG}`,
+        createdAtMs: 1,
+        schedule: { expr: "0 3 * * *" },
+        wakeMode: "now",
+        enabled: true,
+        payload: { kind: "systemEvent", text: "__test_token__" },
+        sessionTarget: "main",
+      },
+      {
+        id: "b",
+        description: `${TAG}`,
+        createdAtMs: 2,
+        schedule: { expr: "0 3 * * *" },
+        wakeMode: "now",
+        enabled: true,
+        payload: { kind: "systemEvent", text: "__test_token__" },
+        sessionTarget: "main",
+      },
+      {
+        id: "c",
+        description: `${TAG}`,
+        createdAtMs: 3,
+        schedule: { expr: "0 3 * * *" },
+        wakeMode: "now",
+        enabled: true,
+        payload: { kind: "systemEvent", text: "__test_token__" },
+        sessionTarget: "main",
+      },
     ];
 
     // Should not throw

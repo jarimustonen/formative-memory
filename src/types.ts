@@ -6,7 +6,12 @@ export type TemporalState = (typeof TEMPORAL_STATES)[number];
 export const MEMORY_SOURCES = ["agent_tool", "auto_capture", "consolidation", "import"] as const;
 export type MemorySource = (typeof MEMORY_SOURCES)[number];
 
-export const EXPOSURE_MODES = ["auto_injected", "tool_search_returned", "tool_get", "tool_store"] as const;
+export const EXPOSURE_MODES = [
+  "auto_injected",
+  "tool_search_returned",
+  "tool_get",
+  "tool_store",
+] as const;
 export type ExposureMode = (typeof EXPOSURE_MODES)[number];
 
 export const ATTRIBUTION_EVIDENCE = [

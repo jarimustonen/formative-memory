@@ -224,7 +224,9 @@ describe("startup()", () => {
       "# Boat\n\nThe boat is painted blue.\n\n# Car\n\nThe car is parked in Kerava.\n",
     );
     complete.mockImplementation(async ({ messages }) => ({
-      text: messages[0].content.startsWith("You are editing") ? "# Agent\nBe kind. Always.\n" : "[]",
+      text: messages[0].content.startsWith("You are editing")
+        ? "# Agent\nBe kind. Always.\n"
+        : "[]",
       provider: "p",
       model: "m",
     }));

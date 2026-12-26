@@ -296,7 +296,9 @@ try {
   const lines = log.split("\n").filter((line) => !line.includes("startup phase"));
   for (const chat of stub?.state.chats.slice(-3) ?? []) {
     const tail = chat.messages.slice(-3).map((m) => JSON.stringify(m).slice(-1500));
-    console.error(`--- model request (tools: ${(chat.tools ?? []).map((t) => t.function.name).join(", ")})\n${tail.join("\n")}`);
+    console.error(
+      `--- model request (tools: ${(chat.tools ?? []).map((t) => t.function.name).join(", ")})\n${tail.join("\n")}`,
+    );
   }
   console.error(`--- gateway log (last 80 lines)\n${lines.slice(-80).join("\n")}`);
 } finally {

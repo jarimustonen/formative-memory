@@ -46,20 +46,26 @@ describe("resolveLlm", () => {
       baseUrl: "https://api.deepseek.com/v1",
       model: "deepseek-v4-flash",
     });
-    await (await resolve({ provider: "anthropic", model: "claude-x" }))("hello");
+    await (
+      await resolve({ provider: "anthropic", model: "claude-x" })
+    )("hello");
     expect(callLlm.mock.calls[1][1]).toMatchObject({ provider: "anthropic", model: "claude-x" });
   });
 
   it("sends another provider's key only to that provider's own endpoint", async () => {
     const cfg = { models: { providers: { groq: { baseUrl: "https://groq.test/v1" } } } } as any;
-    await (await resolve({ provider: "groq", model: "llama" }, cfg))("hello");
+    await (
+      await resolve({ provider: "groq", model: "llama" }, cfg)
+    )("hello");
     expect(callLlm.mock.calls[0][1]).toMatchObject({
       baseUrl: "https://groq.test/v1",
       model: "llama",
     });
 
     // Without a known endpoint there is nowhere safe to send it.
-    expect(await (await resolve({ provider: "groq", model: "llama" }))("hello")).toBe("host answer");
+    expect(await (await resolve({ provider: "groq", model: "llama" }))("hello")).toBe(
+      "host answer",
+    );
     expect(callLlm).toHaveBeenCalledOnce();
     expect(logger.warn).toHaveBeenCalledOnce();
   });

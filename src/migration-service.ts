@@ -34,9 +34,7 @@ export type DbStateFn = {
 };
 
 /** LLM enrichment function. Takes segments, returns enriched metadata. */
-export type EnrichFn = (
-  segments: ImportSegment[],
-) => Promise<EnrichedSegment[]>;
+export type EnrichFn = (segments: ImportSegment[]) => Promise<EnrichedSegment[]>;
 
 export type EnrichedSegment = {
   id: number;
@@ -259,7 +257,9 @@ async function storeBatch(
         count++;
       }
     } catch (err) {
-      logger.warn(`Failed to store segment ${seg.id}: ${err instanceof Error ? err.message : String(err)}`);
+      logger.warn(
+        `Failed to store segment ${seg.id}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 
@@ -286,7 +286,9 @@ async function storeBatchWithDefaults(
       applyImportDecay(result.id, seg.date, updateStrength);
       count++;
     } catch (err) {
-      logger.warn(`Failed to store segment ${seg.id} (fallback): ${err instanceof Error ? err.message : String(err)}`);
+      logger.warn(
+        `Failed to store segment ${seg.id} (fallback): ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 
@@ -346,13 +348,15 @@ async function extractSessionSegments(
             content: fact.content,
             type: fact.type,
             source: "import",
-            temporal_state: seg.date ? "past" as TemporalState : "none" as TemporalState,
+            temporal_state: seg.date ? ("past" as TemporalState) : ("none" as TemporalState),
             temporal_anchor: seg.date,
           });
           applyImportDecay(result.id, seg.date, updateStrength);
           stored++;
         } catch (err) {
-          logger.warn(`Failed to store extracted fact from segment ${seg.id}: ${err instanceof Error ? err.message : String(err)}`);
+          logger.warn(
+            `Failed to store extracted fact from segment ${seg.id}: ${err instanceof Error ? err.message : String(err)}`,
+          );
         }
       }
     } catch (err) {
@@ -600,7 +604,8 @@ export async function cleanupWorkspaceFiles(
   }
 
   return {
-    status: hadFailure && modified.length === 0 ? "error" : modified.length > 0 ? "cleaned" : "clean",
+    status:
+      hadFailure && modified.length === 0 ? "error" : modified.length > 0 ? "cleaned" : "clean",
     filesModified: modified.length > 0 ? modified : undefined,
   };
 }

@@ -79,10 +79,11 @@ async function callAnthropic(
   }
 
   const data = (await response.json()) as { content?: { type?: string; text?: string }[] };
-  const text = data.content
-    ?.filter((b) => b.type === "text")
-    ?.map((b) => b.text)
-    ?.join("") ?? "";
+  const text =
+    data.content
+      ?.filter((b) => b.type === "text")
+      ?.map((b) => b.text)
+      ?.join("") ?? "";
 
   if (!text) {
     throw new Error("Anthropic returned empty response");
@@ -175,15 +176,14 @@ async function callGoogle(
   }
 
   const data: any = await response.json();
-  const text = data.candidates?.[0]?.content?.parts
-    ?.filter((p: any) => typeof p.text === "string")
-    ?.map((p: any) => p.text)
-    ?.join("") ?? "";
+  const text =
+    data.candidates?.[0]?.content?.parts
+      ?.filter((p: any) => typeof p.text === "string")
+      ?.map((p: any) => p.text)
+      ?.join("") ?? "";
 
   if (!text) {
     throw new Error("Google Gemini returned empty response");
   }
   return text;
 }
-
-

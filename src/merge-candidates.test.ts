@@ -96,10 +96,7 @@ describe("jaccardSimilarity", () => {
   });
 
   it("scores reordered text higher than before with sorted trigrams", () => {
-    const score = jaccardSimilarity(
-      "The deadline is April 15",
-      "April 15 is the deadline",
-    );
+    const score = jaccardSimilarity("The deadline is April 15", "April 15 is the deadline");
     // With sorted trigrams, reordered text should score well above 0.5
     expect(score).toBeGreaterThan(0.5);
   });
@@ -142,8 +139,18 @@ describe("cosineSimilarity", () => {
 describe("findMergeCandidates", () => {
   it("finds near-duplicate memories by content", () => {
     const memories: MemoryCandidate[] = [
-      { id: "a", content: "Team chose PostgreSQL for the database layer", type: "fact", embedding: null },
-      { id: "b", content: "Team chose PostgreSQL for the database backend", type: "fact", embedding: null },
+      {
+        id: "a",
+        content: "Team chose PostgreSQL for the database layer",
+        type: "fact",
+        embedding: null,
+      },
+      {
+        id: "b",
+        content: "Team chose PostgreSQL for the database backend",
+        type: "fact",
+        embedding: null,
+      },
       { id: "c", content: "The weather is nice today in Helsinki", type: "fact", embedding: null },
     ];
 
@@ -189,7 +196,9 @@ describe("findMergeCandidates", () => {
   });
 
   it("returns empty for single memory", () => {
-    expect(findMergeCandidates([{ id: "a", content: "test", type: "fact", embedding: null }])).toEqual([]);
+    expect(
+      findMergeCandidates([{ id: "a", content: "test", type: "fact", embedding: null }]),
+    ).toEqual([]);
   });
 
   it("returns empty for empty list", () => {
@@ -202,9 +211,24 @@ describe("findMergeCandidates", () => {
     const emb3 = [0.5, 0.5, 0]; // somewhat similar
 
     const memories: MemoryCandidate[] = [
-      { id: "a", content: "the team chose PostgreSQL for the database", type: "fact", embedding: emb1 },
-      { id: "b", content: "the team chose PostgreSQL for the database", type: "fact", embedding: emb2 },
-      { id: "c", content: "the team chose PostgreSQL for the database", type: "fact", embedding: emb3 },
+      {
+        id: "a",
+        content: "the team chose PostgreSQL for the database",
+        type: "fact",
+        embedding: emb1,
+      },
+      {
+        id: "b",
+        content: "the team chose PostgreSQL for the database",
+        type: "fact",
+        embedding: emb2,
+      },
+      {
+        id: "c",
+        content: "the team chose PostgreSQL for the database",
+        type: "fact",
+        embedding: emb3,
+      },
     ];
 
     const pairs = findMergeCandidates(memories);
@@ -217,8 +241,18 @@ describe("findMergeCandidates", () => {
 
   it("handles mixed embedding availability", () => {
     const memories: MemoryCandidate[] = [
-      { id: "a", content: "the team chose PostgreSQL for the database layer", type: "fact", embedding: [1, 0] },
-      { id: "b", content: "the team chose PostgreSQL for the database layer", type: "fact", embedding: null },
+      {
+        id: "a",
+        content: "the team chose PostgreSQL for the database layer",
+        type: "fact",
+        embedding: [1, 0],
+      },
+      {
+        id: "b",
+        content: "the team chose PostgreSQL for the database layer",
+        type: "fact",
+        embedding: null,
+      },
     ];
 
     const pairs = findMergeCandidates(memories);
@@ -230,8 +264,18 @@ describe("findMergeCandidates", () => {
 
   it("falls back to Jaccard-only when embeddings are empty arrays", () => {
     const memories: MemoryCandidate[] = [
-      { id: "a", content: "the team chose PostgreSQL for the database layer", type: "fact", embedding: [] },
-      { id: "b", content: "the team chose PostgreSQL for the database layer", type: "fact", embedding: [] },
+      {
+        id: "a",
+        content: "the team chose PostgreSQL for the database layer",
+        type: "fact",
+        embedding: [],
+      },
+      {
+        id: "b",
+        content: "the team chose PostgreSQL for the database layer",
+        type: "fact",
+        embedding: [],
+      },
     ];
 
     const pairs = findMergeCandidates(memories);
@@ -241,8 +285,18 @@ describe("findMergeCandidates", () => {
 
   it("enforces type constraint — different types produce no pairs", () => {
     const memories: MemoryCandidate[] = [
-      { id: "a", content: "the team chose PostgreSQL for the database layer", type: "fact", embedding: null },
-      { id: "b", content: "the team chose PostgreSQL for the database layer", type: "preference", embedding: null },
+      {
+        id: "a",
+        content: "the team chose PostgreSQL for the database layer",
+        type: "fact",
+        embedding: null,
+      },
+      {
+        id: "b",
+        content: "the team chose PostgreSQL for the database layer",
+        type: "preference",
+        embedding: null,
+      },
     ];
 
     const pairs = findMergeCandidates(memories);
@@ -255,10 +309,20 @@ describe("findMergeCandidates", () => {
 describe("findMergeCandidatesDelta", () => {
   it("finds pairs between sources and targets with matching type", () => {
     const sources: MemoryCandidate[] = [
-      { id: "a", content: "Team chose PostgreSQL for the database layer", type: "fact", embedding: null },
+      {
+        id: "a",
+        content: "Team chose PostgreSQL for the database layer",
+        type: "fact",
+        embedding: null,
+      },
     ];
     const targets: MemoryCandidate[] = [
-      { id: "b", content: "Team chose PostgreSQL for the database backend", type: "fact", embedding: null },
+      {
+        id: "b",
+        content: "Team chose PostgreSQL for the database backend",
+        type: "fact",
+        embedding: null,
+      },
       { id: "c", content: "The weather is nice today in Helsinki", type: "fact", embedding: null },
     ];
 
@@ -274,10 +338,20 @@ describe("findMergeCandidatesDelta", () => {
 
   it("enforces type constraint — different types produce no pairs", () => {
     const sources: MemoryCandidate[] = [
-      { id: "a", content: "Team chose PostgreSQL for the database layer", type: "fact", embedding: null },
+      {
+        id: "a",
+        content: "Team chose PostgreSQL for the database layer",
+        type: "fact",
+        embedding: null,
+      },
     ];
     const targets: MemoryCandidate[] = [
-      { id: "b", content: "Team chose PostgreSQL for the database layer", type: "preference", embedding: null },
+      {
+        id: "b",
+        content: "Team chose PostgreSQL for the database layer",
+        type: "preference",
+        embedding: null,
+      },
     ];
 
     const pairs = findMergeCandidatesDelta(sources, targets);
@@ -286,7 +360,10 @@ describe("findMergeCandidatesDelta", () => {
 
   it("excludes self-pairs when same memory appears in both sets", () => {
     const mem: MemoryCandidate = {
-      id: "a", content: "Team chose PostgreSQL for the database layer", type: "fact", embedding: null,
+      id: "a",
+      content: "Team chose PostgreSQL for the database layer",
+      type: "fact",
+      embedding: null,
     };
 
     const pairs = findMergeCandidatesDelta([mem], [mem]);
@@ -331,11 +408,26 @@ describe("findMergeCandidatesDelta", () => {
     const emb3 = [0.7, 0.3, 0];
 
     const sources: MemoryCandidate[] = [
-      { id: "a", content: "the team chose PostgreSQL for the database", type: "fact", embedding: emb1 },
+      {
+        id: "a",
+        content: "the team chose PostgreSQL for the database",
+        type: "fact",
+        embedding: emb1,
+      },
     ];
     const targets: MemoryCandidate[] = [
-      { id: "b", content: "the team chose PostgreSQL for the database", type: "fact", embedding: emb2 },
-      { id: "c", content: "the team chose PostgreSQL for the database", type: "fact", embedding: emb3 },
+      {
+        id: "b",
+        content: "the team chose PostgreSQL for the database",
+        type: "fact",
+        embedding: emb2,
+      },
+      {
+        id: "c",
+        content: "the team chose PostgreSQL for the database",
+        type: "fact",
+        embedding: emb3,
+      },
     ];
 
     const pairs = findMergeCandidatesDelta(sources, targets);
@@ -348,10 +440,16 @@ describe("findMergeCandidatesDelta", () => {
   it("deduplicates symmetric pairs when memories appear in both sets", () => {
     // Both memories in both source and target — should produce one pair, not two
     const memA: MemoryCandidate = {
-      id: "a", content: "Team chose PostgreSQL for the database layer", type: "fact", embedding: null,
+      id: "a",
+      content: "Team chose PostgreSQL for the database layer",
+      type: "fact",
+      embedding: null,
     };
     const memB: MemoryCandidate = {
-      id: "b", content: "Team chose PostgreSQL for the database backend", type: "fact", embedding: null,
+      id: "b",
+      content: "Team chose PostgreSQL for the database backend",
+      type: "fact",
+      embedding: null,
     };
 
     const pairs = findMergeCandidatesDelta([memA, memB], [memA, memB]);
@@ -367,10 +465,20 @@ describe("findMergeCandidatesDelta", () => {
 
   it("detects reordered text as merge candidates (BM25-only path)", () => {
     const sources: MemoryCandidate[] = [
-      { id: "a", content: "The deadline is April 15 for the project submission", type: "fact", embedding: null },
+      {
+        id: "a",
+        content: "The deadline is April 15 for the project submission",
+        type: "fact",
+        embedding: null,
+      },
     ];
     const targets: MemoryCandidate[] = [
-      { id: "b", content: "For the project submission the deadline is April 15", type: "fact", embedding: null },
+      {
+        id: "b",
+        content: "For the project submission the deadline is April 15",
+        type: "fact",
+        embedding: null,
+      },
     ];
 
     const pairs = findMergeCandidatesDelta(sources, targets);
@@ -381,10 +489,20 @@ describe("findMergeCandidatesDelta", () => {
   it("clamps negative cosine similarity to 0", () => {
     // Opposite embeddings → cosine = -1, but clamped to 0
     const sources: MemoryCandidate[] = [
-      { id: "a", content: "the team chose PostgreSQL for the database", type: "fact", embedding: [1, 0] },
+      {
+        id: "a",
+        content: "the team chose PostgreSQL for the database",
+        type: "fact",
+        embedding: [1, 0],
+      },
     ];
     const targets: MemoryCandidate[] = [
-      { id: "b", content: "the team chose PostgreSQL for the database", type: "fact", embedding: [-1, 0] },
+      {
+        id: "b",
+        content: "the team chose PostgreSQL for the database",
+        type: "fact",
+        embedding: [-1, 0],
+      },
     ];
 
     const pairs = findMergeCandidatesDelta(sources, targets);

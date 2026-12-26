@@ -130,7 +130,10 @@ describe("MemoryManager", () => {
       // memories have embeddings), but embedQuery throws a non-circuit,
       // non-timeout provider error like an OpenAI 429 quota error.
       // The recall path must not turn this into a silent empty result.
-      const quotaErrorDir = join(tmpdir(), `amem-quota-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+      const quotaErrorDir = join(
+        tmpdir(),
+        `amem-quota-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      );
       mkdirSync(quotaErrorDir, { recursive: true });
       let queryShouldFail = false;
       const quotaEmbedder: EmbeddingProvider = {
@@ -172,7 +175,10 @@ describe("MemoryManager", () => {
       // recently"; a single subsequent probe success must not wipe the
       // notice mid-window. Tracked on the manager (not the breaker's
       // consecutiveFailures), so it survives onSuccess().
-      const latchDir = join(tmpdir(), `amem-latch-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+      const latchDir = join(
+        tmpdir(),
+        `amem-latch-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      );
       mkdirSync(latchDir, { recursive: true });
       let queryShouldFail = true;
       const latchEmbedder: EmbeddingProvider = {
@@ -263,10 +269,19 @@ describe("MemoryManager", () => {
     });
 
     it("suppresses near-duplicate content", async () => {
-      const longContent = "This is a fairly long memory content that should be detected as duplicate when prefixed. It has more than forty characters for sure.";
+      const longContent =
+        "This is a fairly long memory content that should be detected as duplicate when prefixed. It has more than forty characters for sure.";
       await manager.store({ content: longContent, type: "fact", source: "agent_tool" });
-      await manager.store({ content: longContent + " With extra.", type: "fact", source: "agent_tool" });
-      await manager.store({ content: "Completely different memory.", type: "fact", source: "agent_tool" });
+      await manager.store({
+        content: longContent + " With extra.",
+        type: "fact",
+        source: "agent_tool",
+      });
+      await manager.store({
+        content: "Completely different memory.",
+        type: "fact",
+        source: "agent_tool",
+      });
 
       const results = manager.broadRecall(10);
       // The prefix-duplicate should be suppressed
@@ -384,9 +399,21 @@ describe("BM25-only search", () => {
   });
 
   it("finds exact term matches without embeddings", async () => {
-    await bm25Manager.store({ content: "Alpha release deadline is April 15", type: "event", source: "agent_tool" });
-    await bm25Manager.store({ content: "Beta release scheduled for June", type: "event", source: "agent_tool" });
-    await bm25Manager.store({ content: "User prefers dark mode", type: "preference", source: "agent_tool" });
+    await bm25Manager.store({
+      content: "Alpha release deadline is April 15",
+      type: "event",
+      source: "agent_tool",
+    });
+    await bm25Manager.store({
+      content: "Beta release scheduled for June",
+      type: "event",
+      source: "agent_tool",
+    });
+    await bm25Manager.store({
+      content: "User prefers dark mode",
+      type: "preference",
+      source: "agent_tool",
+    });
 
     const results = await bm25Manager.search("release deadline");
     expect(results.length).toBeGreaterThan(0);
@@ -394,8 +421,16 @@ describe("BM25-only search", () => {
   });
 
   it("OR pass finds partial matches", async () => {
-    await bm25Manager.store({ content: "Project deadline is Friday", type: "event", source: "agent_tool" });
-    await bm25Manager.store({ content: "Meeting scheduled for Monday morning", type: "event", source: "agent_tool" });
+    await bm25Manager.store({
+      content: "Project deadline is Friday",
+      type: "event",
+      source: "agent_tool",
+    });
+    await bm25Manager.store({
+      content: "Meeting scheduled for Monday morning",
+      type: "event",
+      source: "agent_tool",
+    });
 
     // "deadline morning" — no single memory has both terms, but OR should find both
     const results = await bm25Manager.search("deadline morning");
@@ -403,14 +438,26 @@ describe("BM25-only search", () => {
   });
 
   it("returns empty for completely unrelated query", async () => {
-    await bm25Manager.store({ content: "The cat sat on the mat", type: "fact", source: "agent_tool" });
+    await bm25Manager.store({
+      content: "The cat sat on the mat",
+      type: "fact",
+      source: "agent_tool",
+    });
     const results = await bm25Manager.search("quantum physics");
     expect(results).toHaveLength(0);
   });
 
   it("ranks memories with more term overlap higher", async () => {
-    await bm25Manager.store({ content: "Alpha release deadline for the project", type: "event", source: "agent_tool" });
-    await bm25Manager.store({ content: "The project uses TypeScript", type: "fact", source: "agent_tool" });
+    await bm25Manager.store({
+      content: "Alpha release deadline for the project",
+      type: "event",
+      source: "agent_tool",
+    });
+    await bm25Manager.store({
+      content: "The project uses TypeScript",
+      type: "fact",
+      source: "agent_tool",
+    });
 
     const results = await bm25Manager.search("alpha release deadline project");
     expect(results.length).toBeGreaterThan(0);
@@ -419,8 +466,16 @@ describe("BM25-only search", () => {
   });
 
   it("respects strength in BM25-only ranking", async () => {
-    await bm25Manager.store({ content: "Important deadline fact", type: "fact", source: "agent_tool" });
-    await bm25Manager.store({ content: "Another deadline fact", type: "fact", source: "agent_tool" });
+    await bm25Manager.store({
+      content: "Important deadline fact",
+      type: "fact",
+      source: "agent_tool",
+    });
+    await bm25Manager.store({
+      content: "Another deadline fact",
+      type: "fact",
+      source: "agent_tool",
+    });
 
     const db = bm25Manager.getDatabase();
     const all = db.getAllMemories();
@@ -435,7 +490,11 @@ describe("BM25-only search", () => {
   });
 
   it("prefix query works with prefix indexes", async () => {
-    await bm25Manager.store({ content: "TypeScript configuration guide", type: "fact", source: "agent_tool" });
+    await bm25Manager.store({
+      content: "TypeScript configuration guide",
+      type: "fact",
+      source: "agent_tool",
+    });
 
     // FTS5 prefix query — should match "TypeScript" via prefix index
     const db = bm25Manager.getDatabase();
@@ -446,8 +505,16 @@ describe("BM25-only search", () => {
 
 describe("augmentedSearch", () => {
   it("returns direct results when no associations exist", async () => {
-    await manager.store({ content: "The release deadline is April 15", type: "fact", source: "agent_tool" });
-    await manager.store({ content: "Deployment requires approval", type: "fact", source: "agent_tool" });
+    await manager.store({
+      content: "The release deadline is April 15",
+      type: "fact",
+      source: "agent_tool",
+    });
+    await manager.store({
+      content: "Deployment requires approval",
+      type: "fact",
+      source: "agent_tool",
+    });
 
     const results = await manager.augmentedSearch("release deadline", 5);
     expect(results.length).toBeGreaterThan(0);
@@ -456,7 +523,11 @@ describe("augmentedSearch", () => {
 
   it("returns direct results when no seeds pass threshold", async () => {
     // Store memories with content very different from query
-    await manager.store({ content: "Helsinki is the capital of Finland", type: "fact", source: "agent_tool" });
+    await manager.store({
+      content: "Helsinki is the capital of Finland",
+      type: "fact",
+      source: "agent_tool",
+    });
 
     const results = await manager.augmentedSearch("quantum physics equations", 5);
     // No results or very low scores — no expansion triggered
@@ -465,10 +536,22 @@ describe("augmentedSearch", () => {
 
   it("surfaces strongly associated memories via association expansion", async () => {
     // Store many memories so weak ones drop out of top-K
-    const memA = await manager.store({ content: "The release deadline is April 15", type: "fact", source: "agent_tool" });
-    const memB = await manager.store({ content: "Bob is the release manager", type: "person", source: "agent_tool" });
+    const memA = await manager.store({
+      content: "The release deadline is April 15",
+      type: "fact",
+      source: "agent_tool",
+    });
+    const memB = await manager.store({
+      content: "Bob is the release manager",
+      type: "person",
+      source: "agent_tool",
+    });
     for (let i = 0; i < 10; i++) {
-      await manager.store({ content: `Filler memory number ${i} about various topics`, type: "fact", source: "agent_tool" });
+      await manager.store({
+        content: `Filler memory number ${i} about various topics`,
+        type: "fact",
+        source: "agent_tool",
+      });
     }
 
     // Create strong association between A and B
@@ -495,8 +578,16 @@ describe("augmentedSearch", () => {
   });
 
   it("does not expand from weak associations", async () => {
-    const memA = await manager.store({ content: "The release deadline is April 15", type: "fact", source: "agent_tool" });
-    const memB = await manager.store({ content: "Bob is the release manager", type: "person", source: "agent_tool" });
+    const memA = await manager.store({
+      content: "The release deadline is April 15",
+      type: "fact",
+      source: "agent_tool",
+    });
+    const memB = await manager.store({
+      content: "Bob is the release manager",
+      type: "person",
+      source: "agent_tool",
+    });
 
     const db = manager.getDatabase();
 
@@ -521,8 +612,16 @@ describe("augmentedSearch", () => {
   });
 
   it("does not duplicate memories already in direct results", async () => {
-    const memA = await manager.store({ content: "The release deadline is April 15", type: "fact", source: "agent_tool" });
-    const memB = await manager.store({ content: "Release plan and schedule for April", type: "fact", source: "agent_tool" });
+    const memA = await manager.store({
+      content: "The release deadline is April 15",
+      type: "fact",
+      source: "agent_tool",
+    });
+    const memB = await manager.store({
+      content: "Release plan and schedule for April",
+      type: "fact",
+      source: "agent_tool",
+    });
 
     // Both should match "release" directly. Associate them too.
     const db = manager.getDatabase();
@@ -536,9 +635,21 @@ describe("augmentedSearch", () => {
   });
 
   it("applies convergent activation from multiple seeds", async () => {
-    const memA = await manager.store({ content: "The release deadline is April 15", type: "fact", source: "agent_tool" });
-    const memB = await manager.store({ content: "Release deployment checklist ready", type: "fact", source: "agent_tool" });
-    const memC = await manager.store({ content: "Bob handles all deployments", type: "person", source: "agent_tool" });
+    const memA = await manager.store({
+      content: "The release deadline is April 15",
+      type: "fact",
+      source: "agent_tool",
+    });
+    const memB = await manager.store({
+      content: "Release deployment checklist ready",
+      type: "fact",
+      source: "agent_tool",
+    });
+    const memC = await manager.store({
+      content: "Bob handles all deployments",
+      type: "person",
+      source: "agent_tool",
+    });
 
     const db = manager.getDatabase();
     // C is associated with both A and B
@@ -559,9 +670,21 @@ describe("augmentedSearch", () => {
 
   it("uses deterministic ordering for equal scores", async () => {
     // Store several similar memories
-    await manager.store({ content: "Fact alpha about the project", type: "fact", source: "agent_tool" });
-    await manager.store({ content: "Fact beta about the project", type: "fact", source: "agent_tool" });
-    await manager.store({ content: "Fact gamma about the project", type: "fact", source: "agent_tool" });
+    await manager.store({
+      content: "Fact alpha about the project",
+      type: "fact",
+      source: "agent_tool",
+    });
+    await manager.store({
+      content: "Fact beta about the project",
+      type: "fact",
+      source: "agent_tool",
+    });
+    await manager.store({
+      content: "Fact gamma about the project",
+      type: "fact",
+      source: "agent_tool",
+    });
 
     const results1 = await manager.augmentedSearch("project", 3);
     const results2 = await manager.augmentedSearch("project", 3);

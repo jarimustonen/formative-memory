@@ -25,7 +25,9 @@ describe("EmbeddingCircuitBreaker", () => {
     });
 
     it("accepts valid options", () => {
-      expect(() => createBreaker({ failureThreshold: 1, cooldownMs: 0, timeoutMs: 1 })).not.toThrow();
+      expect(() =>
+        createBreaker({ failureThreshold: 1, cooldownMs: 0, timeoutMs: 1 }),
+      ).not.toThrow();
     });
   });
 
@@ -41,7 +43,6 @@ describe("EmbeddingCircuitBreaker", () => {
       expect(breaker.isBm25Only()).toBe(false);
     });
   });
-
 
   describe("CLOSED state", () => {
     it("passes through successful calls", async () => {
@@ -181,7 +182,10 @@ describe("EmbeddingCircuitBreaker", () => {
       // Start a slow probe that will eventually succeed
       let resolveProbe: (v: string) => void;
       const probePromise = breaker.call(
-        () => new Promise<string>((resolve) => { resolveProbe = resolve; }),
+        () =>
+          new Promise<string>((resolve) => {
+            resolveProbe = resolve;
+          }),
       );
 
       // While probe is in flight, concurrent caller should be rejected
@@ -240,7 +244,10 @@ describe("EmbeddingCircuitBreaker", () => {
 
       // fn resolves slowly after timeout, then rejects
       let rejectFn: (err: Error) => void;
-      const slowFn = () => new Promise<number[]>((_, reject) => { rejectFn = reject; });
+      const slowFn = () =>
+        new Promise<number[]>((_, reject) => {
+          rejectFn = reject;
+        });
 
       await expect(breaker.call(slowFn)).rejects.toThrow(EmbeddingTimeoutError);
 
@@ -262,7 +269,10 @@ describe("EmbeddingCircuitBreaker", () => {
       });
 
       let resolveFn: (v: number[]) => void;
-      const slowFn = () => new Promise<number[]>((resolve) => { resolveFn = resolve; });
+      const slowFn = () =>
+        new Promise<number[]>((resolve) => {
+          resolveFn = resolve;
+        });
 
       await expect(breaker.call(slowFn)).rejects.toThrow(EmbeddingTimeoutError);
 
@@ -405,12 +415,20 @@ describe("EmbeddingCircuitBreaker", () => {
       // Start probe
       const probePromise = breaker.call(() => {
         calls.push("probe");
-        return new Promise<string>((r) => { resolveProbe = r; });
+        return new Promise<string>((r) => {
+          resolveProbe = r;
+        });
       });
 
       // Concurrent calls should be rejected
-      const concurrent1 = breaker.call(() => { calls.push("c1"); return Promise.resolve("c1"); });
-      const concurrent2 = breaker.call(() => { calls.push("c2"); return Promise.resolve("c2"); });
+      const concurrent1 = breaker.call(() => {
+        calls.push("c1");
+        return Promise.resolve("c1");
+      });
+      const concurrent2 = breaker.call(() => {
+        calls.push("c2");
+        return Promise.resolve("c2");
+      });
 
       await expect(concurrent1).rejects.toThrow(EmbeddingCircuitOpenError);
       await expect(concurrent2).rejects.toThrow(EmbeddingCircuitOpenError);
@@ -429,8 +447,18 @@ describe("EmbeddingCircuitBreaker", () => {
       let reject1: (e: Error) => void;
       let reject2: (e: Error) => void;
 
-      const p1 = breaker.call(() => new Promise<string>((_, rej) => { reject1 = rej; }));
-      const p2 = breaker.call(() => new Promise<string>((_, rej) => { reject2 = rej; }));
+      const p1 = breaker.call(
+        () =>
+          new Promise<string>((_, rej) => {
+            reject1 = rej;
+          }),
+      );
+      const p2 = breaker.call(
+        () =>
+          new Promise<string>((_, rej) => {
+            reject2 = rej;
+          }),
+      );
 
       reject1!(new Error("fail1"));
       reject2!(new Error("fail2"));

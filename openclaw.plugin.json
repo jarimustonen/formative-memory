@@ -2,10 +2,7 @@
   "id": "formative-memory",
   "name": "Formative Memory",
   "version": "0.6.0",
-  "kind": [
-    "memory",
-    "context-engine"
-  ],
+  "kind": ["memory", "context-engine"],
   "description": "Self-optimizing memory that strengthens relevant context through use, builds associations, and consolidates during sleep.",
   "commandAliases": [
     {
@@ -30,16 +27,8 @@
     }
   ],
   "contracts": {
-    "tools": [
-      "memory_store",
-      "memory_search",
-      "memory_get",
-      "memory_feedback",
-      "memory_browse"
-    ],
-    "conversationAccess": [
-      "read"
-    ]
+    "tools": ["memory_store", "memory_search", "memory_get", "memory_feedback", "memory_browse"],
+    "conversationAccess": ["read"]
   },
   "toolMetadata": {
     "memory_store": {
@@ -58,10 +47,7 @@
       "memory-migrate",
       "memory-cleanup"
     ],
-    "onCapabilities": [
-      "tool",
-      "hook"
-    ]
+    "onCapabilities": ["tool", "hook"]
   },
   "setup": {
     "requiresRuntime": true
@@ -101,12 +87,7 @@
         "properties": {
           "notification": {
             "type": "string",
-            "enum": [
-              "off",
-              "errors",
-              "summary",
-              "detailed"
-            ],
+            "enum": ["off", "errors", "summary", "detailed"],
             "default": "errors"
           },
           "errorNotification": {
@@ -121,12 +102,7 @@
         "properties": {
           "notification": {
             "type": "string",
-            "enum": [
-              "off",
-              "errors",
-              "summary",
-              "detailed"
-            ],
+            "enum": ["off", "errors", "summary", "detailed"],
             "default": "errors"
           },
           "errorNotification": {

@@ -141,8 +141,11 @@ export function formatMemoryContext(
     if (results.length > 0) {
       const r = results[0];
       const short = r.memory.id.slice(0, 8);
-      const raw = r.memory.content.length > 80 ? r.memory.content.slice(0, 77) + "..." : r.memory.content;
-      lines.push(`Memory available: [${short}|${escapeMemoryContent(r.memory.type)}] ${escapeMemoryContent(raw)}`);
+      const raw =
+        r.memory.content.length > 80 ? r.memory.content.slice(0, 77) + "..." : r.memory.content;
+      lines.push(
+        `Memory available: [${short}|${escapeMemoryContent(r.memory.type)}] ${escapeMemoryContent(raw)}`,
+      );
       lines.push("Use memory_get to retrieve full content if needed.");
     }
     return lines.join("\n");
@@ -162,12 +165,12 @@ export function formatMemoryContext(
     const safeType = escapeMemoryContent(r.memory.type);
     if (budgetClass === "medium") {
       const raw =
-        r.memory.content.length > 200
-          ? r.memory.content.slice(0, 197) + "..."
-          : r.memory.content;
+        r.memory.content.length > 200 ? r.memory.content.slice(0, 197) + "..." : r.memory.content;
       lines.push(`- [${short}|${safeType}|strength=${strength}] "${escapeMemoryContent(raw)}"`);
     } else {
-      lines.push(`- [${short}|${safeType}|strength=${strength}] "${escapeMemoryContent(r.memory.content)}"`);
+      lines.push(
+        `- [${short}|${safeType}|strength=${strength}] "${escapeMemoryContent(r.memory.content)}"`,
+      );
     }
   }
 
@@ -409,16 +412,15 @@ export function userTurnKey(messages: readonly unknown[]): string | null {
     const content = (msg as Record<string, unknown>).content;
     if (!content) continue;
 
-    const text =
-      typeof content === "string"
-        ? content
-        : JSON.stringify(content);
+    const text = typeof content === "string" ? content : JSON.stringify(content);
     return sha256(`${i}:${text}`);
   }
   return null;
 }
 
-export function extractLastUserMessage(messages: { role?: string; content?: unknown }[]): string | null {
+export function extractLastUserMessage(
+  messages: { role?: string; content?: unknown }[],
+): string | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     const msg = messages[i];
     if (msg.role !== "user" || !msg.content) continue;

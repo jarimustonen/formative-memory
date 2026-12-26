@@ -152,7 +152,11 @@ type RawSection = {
  * Segment a markdown file by heading boundaries (H1/H2/H3).
  * Large segments are split by paragraph; small segments are merged with previous.
  */
-export function segmentMarkdown(content: string, filePath: string, workspaceDir: string): ImportSegment[] {
+export function segmentMarkdown(
+  content: string,
+  filePath: string,
+  workspaceDir: string,
+): ImportSegment[] {
   // Normalize line endings and strip frontmatter
   const normalized = content.replace(/\r\n/g, "\n");
   const stripped = normalized.replace(FRONTMATTER_RE, "");
@@ -167,7 +171,11 @@ export function segmentMarkdown(content: string, filePath: string, workspaceDir:
   const rawSections = extractSections(stripped);
 
   // Apply split/merge rules
-  const protoSegments: Array<{ heading: string | null; headingLevel: number | null; content: string }> = [];
+  const protoSegments: Array<{
+    heading: string | null;
+    headingLevel: number | null;
+    content: string;
+  }> = [];
 
   for (const section of rawSections) {
     if (!section.content.trim() && !section.heading) continue;
@@ -180,7 +188,11 @@ export function segmentMarkdown(content: string, filePath: string, workspaceDir:
       const parts = splitByParagraph(fullContent, section.heading, section.headingLevel);
       protoSegments.push(...parts);
     } else {
-      protoSegments.push({ heading: section.heading, headingLevel: section.headingLevel, content: fullContent });
+      protoSegments.push({
+        heading: section.heading,
+        headingLevel: section.headingLevel,
+        content: fullContent,
+      });
     }
   }
 
@@ -272,24 +284,37 @@ function splitByParagraph(
     return [{ heading, headingLevel, content: text }];
   }
 
-  const result: Array<{ heading: string | null; headingLevel: number | null; content: string }> = [];
+  const result: Array<{ heading: string | null; headingLevel: number | null; content: string }> =
+    [];
   let current = "";
 
   for (const para of paragraphs) {
     // If a single paragraph exceeds max, split it first
     if (para.length > MAX_SEGMENT_CHARS) {
       if (current) {
-        result.push({ heading: result.length === 0 ? heading : null, headingLevel: result.length === 0 ? headingLevel : null, content: current });
+        result.push({
+          heading: result.length === 0 ? heading : null,
+          headingLevel: result.length === 0 ? headingLevel : null,
+          content: current,
+        });
         current = "";
       }
-      const subParts = splitByWordBoundary(para, result.length === 0 ? heading : null, result.length === 0 ? headingLevel : null);
+      const subParts = splitByWordBoundary(
+        para,
+        result.length === 0 ? heading : null,
+        result.length === 0 ? headingLevel : null,
+      );
       result.push(...subParts);
       continue;
     }
 
     const candidate = current ? `${current}\n\n${para}` : para;
     if (candidate.length > MAX_SEGMENT_CHARS && current) {
-      result.push({ heading: result.length === 0 ? heading : null, headingLevel: result.length === 0 ? headingLevel : null, content: current });
+      result.push({
+        heading: result.length === 0 ? heading : null,
+        headingLevel: result.length === 0 ? headingLevel : null,
+        content: current,
+      });
       current = para;
     } else {
       current = candidate;
@@ -297,7 +322,11 @@ function splitByParagraph(
   }
 
   if (current) {
-    result.push({ heading: result.length === 0 ? heading : null, headingLevel: result.length === 0 ? headingLevel : null, content: current });
+    result.push({
+      heading: result.length === 0 ? heading : null,
+      headingLevel: result.length === 0 ? headingLevel : null,
+      content: current,
+    });
   }
 
   return result;
@@ -309,7 +338,8 @@ function splitByWordBoundary(
   heading: string | null,
   headingLevel: number | null,
 ): Array<{ heading: string | null; headingLevel: number | null; content: string }> {
-  const result: Array<{ heading: string | null; headingLevel: number | null; content: string }> = [];
+  const result: Array<{ heading: string | null; headingLevel: number | null; content: string }> =
+    [];
   let rest = text;
 
   while (rest.length > MAX_SEGMENT_CHARS) {
@@ -343,7 +373,8 @@ function mergeSmallSegments(
 ): Array<{ heading: string | null; headingLevel: number | null; content: string }> {
   if (segments.length === 0) return [];
 
-  const result: Array<{ heading: string | null; headingLevel: number | null; content: string }> = [];
+  const result: Array<{ heading: string | null; headingLevel: number | null; content: string }> =
+    [];
 
   for (const seg of segments) {
     const last = result[result.length - 1];

@@ -126,7 +126,10 @@ export function findMergeCandidatesDelta(
   const featureCache = new Map<string, Set<string>>();
   const getFeatures = (m: MemoryCandidate): Set<string> => {
     let f = featureCache.get(m.id);
-    if (!f) { f = textFeatures(m.content); featureCache.set(m.id, f); }
+    if (!f) {
+      f = textFeatures(m.content);
+      featureCache.set(m.id, f);
+    }
     return f;
   };
 

@@ -116,7 +116,10 @@ export function createMemoryTools(
       return jsonResult({
         mode: degraded || manager.keywordOnly ? "bm25-only" : "hybrid",
         ...(degraded
-          ? { warning: "Semantic search unavailable — results are keyword-only and may miss semantically relevant memories." }
+          ? {
+              warning:
+                "Semantic search unavailable — results are keyword-only and may miss semantically relevant memories.",
+            }
           : {}),
         results: results.map((r) => ({
           id: r.memory.id,
@@ -213,4 +216,3 @@ export function createMemoryTools(
 
   return [storeTool, searchTool, getTool, feedbackTool, browseTool];
 }
-

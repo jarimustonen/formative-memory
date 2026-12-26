@@ -71,7 +71,10 @@ export async function reconcileCronJob(
         j.description?.includes(tag) ||
         (j.name === desired.name && j.payload?.text === desired.payload.text),
     )
-    .sort((a: any, b: any) => (a.createdAtMs ?? Number.MAX_SAFE_INTEGER) - (b.createdAtMs ?? Number.MAX_SAFE_INTEGER));
+    .sort(
+      (a: any, b: any) =>
+        (a.createdAtMs ?? Number.MAX_SAFE_INTEGER) - (b.createdAtMs ?? Number.MAX_SAFE_INTEGER),
+    );
 
   if (managed.length === 0) {
     await cron.add(desired);
@@ -108,7 +111,9 @@ export async function reconcileCronJob(
     try {
       await cron.remove(managed[i].id);
     } catch (err) {
-      logger.warn(`Failed to remove duplicate cron job ${managed[i].id}: ${err instanceof Error ? err.message : String(err)}`);
+      logger.warn(
+        `Failed to remove duplicate cron job ${managed[i].id}: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
   }
 }

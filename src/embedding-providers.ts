@@ -95,9 +95,7 @@ async function openAiEmbed(
   // Expected shape: { data: [{ embedding: number[], index: number }, ...] }
   const data = (await response.json()) as { data?: unknown } | null;
   if (!data || !Array.isArray(data.data)) {
-    throw new Error(
-      `OpenAI Embeddings API returned invalid response: missing "data" array`,
-    );
+    throw new Error(`OpenAI Embeddings API returned invalid response: missing "data" array`);
   }
 
   const items = data.data.map((item: unknown, i: number) => {
@@ -186,14 +184,9 @@ async function geminiEmbedSingle(
   // Expected shape: { embedding: { values: number[] } }
   const data = (await response.json()) as { embedding?: unknown } | null;
   if (!data || !data.embedding || typeof data.embedding !== "object") {
-    throw new Error(
-      `Gemini Embeddings API returned invalid response: missing "embedding" object`,
-    );
+    throw new Error(`Gemini Embeddings API returned invalid response: missing "embedding" object`);
   }
-  return assertNumberArray(
-    (data.embedding as { values?: unknown }).values,
-    "embedding.values",
-  );
+  return assertNumberArray((data.embedding as { values?: unknown }).values, "embedding.values");
 }
 
 async function geminiEmbedBatchChunk(
@@ -229,18 +222,13 @@ async function geminiEmbedBatchChunk(
   // Expected shape: { embeddings: [{ values: number[] }, ...] }
   const data = (await response.json()) as { embeddings?: unknown } | null;
   if (!data || !Array.isArray(data.embeddings)) {
-    throw new Error(
-      `Gemini Embeddings API returned invalid response: missing "embeddings" array`,
-    );
+    throw new Error(`Gemini Embeddings API returned invalid response: missing "embeddings" array`);
   }
   return data.embeddings.map((e: unknown, i: number) => {
     if (!e || typeof e !== "object") {
       throw new Error(`Gemini Embeddings API returned invalid item at index ${i}`);
     }
-    return assertNumberArray(
-      (e as { values?: unknown }).values,
-      `embeddings[${i}].values`,
-    );
+    return assertNumberArray((e as { values?: unknown }).values, `embeddings[${i}].values`);
   });
 }
 
@@ -294,11 +282,7 @@ type CreateEmbedder = (ctx: EmbeddingContext, model?: string) => Promise<TextEmb
 
 const DIRECT_PROVIDERS: Partial<Record<string, CreateEmbedder>> = {
   openai: async ({ cfg, agentDir }, model) =>
-    createOpenAiProvider(
-      await requireApiKey("openai", cfg, agentDir),
-      openAiBaseUrl(cfg),
-      model,
-    ),
+    createOpenAiProvider(await requireApiKey("openai", cfg, agentDir), openAiBaseUrl(cfg), model),
   gemini: async ({ cfg, agentDir }, model) =>
     createGeminiProvider(await requireApiKey("google", cfg, agentDir), model),
 };

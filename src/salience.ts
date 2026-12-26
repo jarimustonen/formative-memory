@@ -35,7 +35,6 @@ What to pay attention to and remember long-term.
 - Information they're just passing through, not about them
 `;
 
-
 /**
  * Read the salience profile from the memory workspace directory.
  * Returns the raw file content (trimmed), or null if the file does not exist
@@ -63,7 +62,9 @@ export function readSalienceContent(memoryDir: string, logger?: Logger): string 
   }
 
   try {
-    let content = readFileSync(filePath, "utf-8").replace(/^\uFEFF/, "").trim();
+    let content = readFileSync(filePath, "utf-8")
+      .replace(/^\uFEFF/, "")
+      .trim();
     if (!content) {
       salienceCache.set(filePath, { mtimeMs, content: null });
       return null;

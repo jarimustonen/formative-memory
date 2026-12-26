@@ -173,7 +173,6 @@ describe("createLogger", () => {
       const log = createLogger({ verbose: true, host: makeHost() });
       expect(log.isDebugEnabled()).toBe(true);
     });
-
   });
 });
 

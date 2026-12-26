@@ -141,8 +141,12 @@ export class EmbeddingCircuitBreaker {
     // If timeout wins the race, the orphaned promise must not cause an
     // UnhandledPromiseRejection (which crashes Node.js by default).
     op.then(
-      () => { if (timedOut) this.onLateSettlement?.("resolved"); },
-      (err) => { if (timedOut) this.onLateSettlement?.("rejected", err); },
+      () => {
+        if (timedOut) this.onLateSettlement?.("resolved");
+      },
+      (err) => {
+        if (timedOut) this.onLateSettlement?.("rejected", err);
+      },
     );
 
     try {
@@ -204,4 +208,3 @@ export class EmbeddingTimeoutError extends Error {
     this.name = "EmbeddingTimeoutError";
   }
 }
-

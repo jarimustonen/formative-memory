@@ -346,7 +346,8 @@ export class MemoryWorkspace {
     return cleanupWorkspaceFiles({
       workspaceDir,
       dbState: this.dbState,
-      llm: async (prompt) => (await this.getLlm())(prompt, { maxTokens: 16_000, timeoutMs: 180_000 }),
+      llm: async (prompt) =>
+        (await this.getLlm())(prompt, { maxTokens: 16_000, timeoutMs: 180_000 }),
       logger: this.logger,
     });
   }

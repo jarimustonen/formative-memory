@@ -52,8 +52,22 @@ export const memoryConfigSchema = {
       throw new Error("memory config required");
     }
     const cfg = value as Record<string, unknown>;
-    assertAllowedKeys(cfg, ["embedding", "llm", "consolidation", "temporal", "dbPath", "autoCapture", "autoRecall", "verbose", "logQueries", "requireEmbedding"], "memory config");
-
+    assertAllowedKeys(
+      cfg,
+      [
+        "embedding",
+        "llm",
+        "consolidation",
+        "temporal",
+        "dbPath",
+        "autoCapture",
+        "autoRecall",
+        "verbose",
+        "logQueries",
+        "requireEmbedding",
+      ],
+      "memory config",
+    );
 
     let provider = "auto";
     let model: string | undefined;
@@ -98,13 +112,19 @@ export const memoryConfigSchema = {
         throw new Error("consolidation must be an object");
       }
       const consolidation = cfg.consolidation as Record<string, unknown>;
-      assertAllowedKeys(consolidation, ["notification", "errorNotification"], "consolidation config");
+      assertAllowedKeys(
+        consolidation,
+        ["notification", "errorNotification"],
+        "consolidation config",
+      );
       if (consolidation.notification != null) {
         if (typeof consolidation.notification !== "string") {
           throw new Error("consolidation.notification must be a string");
         }
         if (!NOTIFICATION_LEVELS.includes(consolidation.notification as NotificationLevel)) {
-          throw new Error(`consolidation.notification must be one of: ${NOTIFICATION_LEVELS.join(", ")}`);
+          throw new Error(
+            `consolidation.notification must be one of: ${NOTIFICATION_LEVELS.join(", ")}`,
+          );
         }
         consolidationNotification = consolidation.notification as NotificationLevel;
       }
@@ -129,7 +149,9 @@ export const memoryConfigSchema = {
           throw new Error("temporal.notification must be a string");
         }
         if (!NOTIFICATION_LEVELS.includes(temporal.notification as NotificationLevel)) {
-          throw new Error(`temporal.notification must be one of: ${NOTIFICATION_LEVELS.join(", ")}`);
+          throw new Error(
+            `temporal.notification must be one of: ${NOTIFICATION_LEVELS.join(", ")}`,
+          );
         }
         temporalNotification = temporal.notification as NotificationLevel;
       }
@@ -144,8 +166,14 @@ export const memoryConfigSchema = {
     return {
       embedding: { provider, model },
       llm: { provider: llmProvider, model: llmModel },
-      consolidation: { notification: consolidationNotification, errorNotification: consolidationErrorNotification },
-      temporal: { notification: temporalNotification, errorNotification: temporalErrorNotification },
+      consolidation: {
+        notification: consolidationNotification,
+        errorNotification: consolidationErrorNotification,
+      },
+      temporal: {
+        notification: temporalNotification,
+        errorNotification: temporalErrorNotification,
+      },
       dbPath: typeof cfg.dbPath === "string" ? cfg.dbPath : "~/.openclaw/memory/associative",
       autoCapture: cfg.autoCapture !== false,
       autoRecall: cfg.autoRecall !== false,

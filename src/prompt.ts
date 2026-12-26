@@ -1,6 +1,9 @@
 /** Memory instructions for the agent's system prompt. */
 
-export function buildMemoryPrompt(availableTools: ReadonlySet<string>, salience: string | null): string[] {
+export function buildMemoryPrompt(
+  availableTools: ReadonlySet<string>,
+  salience: string | null,
+): string[] {
   const hasStore = availableTools.has("memory_store");
   const hasSearch = availableTools.has("memory_search");
   const hasGet = availableTools.has("memory_get");
@@ -30,10 +33,10 @@ export function buildMemoryPrompt(availableTools: ReadonlySet<string>, salience:
         ].join("\n")
       : "",
     "",
-    "**When to store:** key decisions, user preferences, project facts, plans, corrections, anything worth remembering. When the user says \"remember this\" or similar, ALWAYS use `memory_store`.",
+    '**When to store:** key decisions, user preferences, project facts, plans, corrections, anything worth remembering. When the user says "remember this" or similar, ALWAYS use `memory_store`.',
     "**When to search:** start of a task, when context seems missing, when the user references past work.",
     hasBrowse
-      ? "**When to browse:** when the user asks broad questions like \"What do you remember about me?\", \"Tell me everything you know\", or when auto-recalled memories don't cover the topic. `memory_browse` returns many memories sorted by importance with type diversity — use it for overview, not targeted search."
+      ? '**When to browse:** when the user asks broad questions like "What do you remember about me?", "Tell me everything you know", or when auto-recalled memories don\'t cover the topic. `memory_browse` returns many memories sorted by importance with type diversity — use it for overview, not targeted search.'
       : "",
     hasFeedback
       ? "**When to give feedback:** after using a retrieved memory — rate how useful it was."

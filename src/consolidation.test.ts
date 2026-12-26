@@ -210,8 +210,7 @@ describe("runConsolidation", () => {
     expect(result.timings.preMergeSyncMs).toBeGreaterThanOrEqual(0);
     expect(result.timings.mergeMs).toBeGreaterThanOrEqual(0);
     expect(result.timings.finalizeMs).toBeGreaterThanOrEqual(0);
-    const sum =
-      result.timings.preMergeSyncMs + result.timings.mergeMs + result.timings.finalizeMs;
+    const sum = result.timings.preMergeSyncMs + result.timings.mergeMs + result.timings.finalizeMs;
     // Phases run sequentially, so their sum cannot exceed the wall-clock total
     // (small epsilon for the bookkeeping between phase boundaries).
     expect(sum).toBeLessThanOrEqual(result.durationMs + 5);
@@ -329,9 +328,9 @@ describe("runConsolidation — abort / idempotency", () => {
 
     // A genuine (non-abort) merge failure must propagate — it must NOT be
     // silently downgraded to a successful/aborted run.
-    await expect(
-      runConsolidation({ db, mergeContentProducer: boom }),
-    ).rejects.toThrow("LLM provider exploded");
+    await expect(runConsolidation({ db, mergeContentProducer: boom })).rejects.toThrow(
+      "LLM provider exploded",
+    );
 
     // But the pre-merge transaction already committed: clock advanced, decay
     // applied once. The next run therefore does not double-decay.

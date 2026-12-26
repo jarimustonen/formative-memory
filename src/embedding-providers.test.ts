@@ -118,7 +118,9 @@ describe("resolveTextEmbedder", () => {
       /openai: no API key.*gemini: no API key/,
     );
     await expect(resolveTextEmbedder("openai", { cfg })).rejects.toThrow('"openai" is unavailable');
-    await expect(resolveTextEmbedder("nope", { cfg })).rejects.toThrow('Unknown embedding provider "nope"');
+    await expect(resolveTextEmbedder("nope", { cfg })).rejects.toThrow(
+      'Unknown embedding provider "nope"',
+    );
   });
 
   it("uses the host's generic contract for other providers", async () => {
@@ -126,7 +128,10 @@ describe("resolveTextEmbedder", () => {
     const embedder = await resolveTextEmbedder("voyage", { cfg, agentDir: "/agent" }, "voyage-4");
     expect(create).toHaveBeenCalledWith({ config: cfg, agentDir: "/agent", model: "voyage-4" });
     expect(await embedder.embedQuery("q")).toEqual([1, 0]);
-    expect(await embedder.embedDocuments(["a", "b"])).toEqual([[0, 1], [0, 1]]);
+    expect(await embedder.embedDocuments(["a", "b"])).toEqual([
+      [0, 1],
+      [0, 1],
+    ]);
     expect(provider.embed).toHaveBeenCalledWith("q", { inputType: "query" });
     expect(provider.embedBatch).toHaveBeenCalledWith(["a", "b"], { inputType: "document" });
 
@@ -150,7 +155,12 @@ describe("OpenAI", () => {
   beforeEach(() => withKeys({ openai: "sk-test" }));
 
   it("sends a batch and restores its order", async () => {
-    respond({ data: [{ index: 1, embedding: [2] }, { index: 0, embedding: [1] }] });
+    respond({
+      data: [
+        { index: 1, embedding: [2] },
+        { index: 0, embedding: [1] },
+      ],
+    });
     const embedder = await resolveTextEmbedder("openai", { cfg }, "text-embedding-3-large");
     expect(await embedder.embedDocuments(["a", "b"])).toEqual([[1], [2]]);
     expect(request()).toMatchObject({
@@ -220,7 +230,9 @@ describe("Gemini", () => {
     const embedder = await resolveTextEmbedder("gemini", { cfg });
     const texts = Array.from({ length: 250 }, (_, i) => `text ${i}`);
     expect(await embedder.embedDocuments(texts)).toHaveLength(250);
-    expect(fetchMock.mock.calls.map((_, i) => request(i).body.requests.length)).toEqual([100, 100, 50]);
+    expect(fetchMock.mock.calls.map((_, i) => request(i).body.requests.length)).toEqual([
+      100, 100, 50,
+    ]);
   });
 
   it("reports API errors and unexpected responses", async () => {

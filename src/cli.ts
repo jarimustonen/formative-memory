@@ -166,7 +166,9 @@ function cmdStats(ctx: CliContext): void {
   };
 
   output(ctx, result, () => {
-    console.log(`Memories: ${stats.total} (${stats.working} working, ${stats.consolidated} consolidated)`);
+    console.log(
+      `Memories: ${stats.total} (${stats.working} working, ${stats.consolidated} consolidated)`,
+    );
     console.log(`Associations: ${stats.associations}`);
     console.log(`Last consolidation: ${lastConsolidation ?? "never"}`);
   });
@@ -183,11 +185,17 @@ function cmdList(ctx: CliContext, args: string[]): void {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--type") { type = args[++i] ?? fail("Missing value for --type"); }
-    else if (arg === "--state") { state = args[++i] ?? fail("Missing value for --state"); }
-    else if (arg === "--min-strength") { minStrength = parseNonNegativeNumber(args[++i] ?? "", "--min-strength"); }
-    else if (arg === "--limit") { limit = parsePositiveInt(args[++i] ?? "", "--limit"); }
-    else if (arg.startsWith("--")) { fail(`Unknown option for list: ${arg}`); }
+    if (arg === "--type") {
+      type = args[++i] ?? fail("Missing value for --type");
+    } else if (arg === "--state") {
+      state = args[++i] ?? fail("Missing value for --state");
+    } else if (arg === "--min-strength") {
+      minStrength = parseNonNegativeNumber(args[++i] ?? "", "--min-strength");
+    } else if (arg === "--limit") {
+      limit = parsePositiveInt(args[++i] ?? "", "--limit");
+    } else if (arg.startsWith("--")) {
+      fail(`Unknown option for list: ${arg}`);
+    }
   }
 
   let memories = db.getAllMemories();
@@ -231,8 +239,13 @@ function resolveMemory(db: MemoryDatabase, idOrPrefix: string) {
   const matches = all.filter((m) => m.id.startsWith(idOrPrefix));
   if (matches.length === 0) fail(`Memory not found: ${idOrPrefix}`);
   if (matches.length > 1) {
-    const ids = matches.slice(0, 5).map((m) => m.id.slice(0, 12)).join(", ");
-    fail(`Ambiguous prefix '${idOrPrefix}'. Matches: ${ids}${matches.length > 5 ? `, ... (${matches.length} total)` : ""}`);
+    const ids = matches
+      .slice(0, 5)
+      .map((m) => m.id.slice(0, 12))
+      .join(", ");
+    fail(
+      `Ambiguous prefix '${idOrPrefix}'. Matches: ${ids}${matches.length > 5 ? `, ... (${matches.length} total)` : ""}`,
+    );
   }
   return matches[0];
 }
@@ -289,7 +302,9 @@ function cmdInspect(ctx: CliContext, args: string[]): void {
     console.log(`ID: ${result.id}`);
     console.log(`Type: ${result.type}`);
     console.log(`Strength: ${result.strength}`);
-    console.log(`State: ${result.temporal_state}${result.temporal_anchor ? ` (anchor: ${result.temporal_anchor})` : ""}`);
+    console.log(
+      `State: ${result.temporal_state}${result.temporal_anchor ? ` (anchor: ${result.temporal_anchor})` : ""}`,
+    );
     console.log(`Source: ${result.source} | ${result.consolidated ? "Consolidated" : "Working"}`);
     console.log(`Created: ${result.created_at}`);
     if (result.alias) {
@@ -305,7 +320,9 @@ function cmdInspect(ctx: CliContext, args: string[]): void {
     if (attributions.length > 0) {
       console.log(`\nAttributions (${attributions.length}):`);
       for (const a of attributions) {
-        console.log(`  ${a.evidence} conf=${a.confidence} turn=${a.turn_id.slice(0, 20)} reinforced=${a.reinforcement_applied}`);
+        console.log(
+          `  ${a.evidence} conf=${a.confidence} turn=${a.turn_id.slice(0, 20)} reinforced=${a.reinforcement_applied}`,
+        );
       }
     }
     if (exposures.length > 0) {
@@ -348,7 +365,9 @@ function cmdSearch(ctx: CliContext, args: string[]): void {
     }
     for (const r of result) {
       const content = r.content.length > 80 ? r.content.slice(0, 77) + "..." : r.content;
-      console.log(`[${r.id_short}] str=${r.strength} rank=${Math.round(r.fts_rank * 100) / 100} ${content}`);
+      console.log(
+        `[${r.id_short}] str=${r.strength} rank=${Math.round(r.fts_rank * 100) / 100} ${content}`,
+      );
     }
   });
 }
@@ -451,7 +470,9 @@ function cmdHistory(ctx: CliContext, args: string[]): void {
       console.log(`Merged into: ${result.alias.canonical.slice(0, 8)}`);
     }
     if (result.predecessors) {
-      console.log(`Predecessors: ${result.predecessors.map((p: string) => p.slice(0, 8)).join(", ")}`);
+      console.log(
+        `Predecessors: ${result.predecessors.map((p: string) => p.slice(0, 8)).join(", ")}`,
+      );
     }
     console.log(`\nTimeline (${result.timeline.length} events):`);
     for (const ev of result.timeline) {
@@ -485,10 +506,14 @@ function cmdGraph(ctx: CliContext): void {
     for (const mem of memories) {
       const label = mem.content.length > 30 ? mem.content.slice(0, 27) + "..." : mem.content;
       const flag = mem.consolidated === 1 ? "C" : "W";
-      console.log(`  "${mem.id.slice(0, 8)}" [label="${mem.id.slice(0, 8)}\\n${flag} str=${mem.strength.toFixed(2)}\\n${escapeDot(label)}"];`);
+      console.log(
+        `  "${mem.id.slice(0, 8)}" [label="${mem.id.slice(0, 8)}\\n${flag} str=${mem.strength.toFixed(2)}\\n${escapeDot(label)}"];`,
+      );
     }
     for (const e of edges) {
-      console.log(`  "${e.a.slice(0, 8)}" -- "${e.b.slice(0, 8)}" [label="${e.weight.toFixed(2)}"];`);
+      console.log(
+        `  "${e.a.slice(0, 8)}" -- "${e.b.slice(0, 8)}" [label="${e.weight.toFixed(2)}"];`,
+      );
     }
     console.log("}");
   } else {
@@ -629,7 +654,8 @@ function cmdImport(ctx: CliContext, args: string[]): void {
     if (counts.exposures > 0) console.log(`  ${counts.exposures} exposures`);
     if (counts.aliases > 0) console.log(`  ${counts.aliases} aliases`);
     if (counts.state > 0) console.log(`  ${counts.state} state entries`);
-    if (counts.memoriesSkipped > 0) console.log(`Skipped: ${counts.memoriesSkipped} memories (already exist)`);
+    if (counts.memoriesSkipped > 0)
+      console.log(`Skipped: ${counts.memoriesSkipped} memories (already exist)`);
   });
 }
 
@@ -648,7 +674,8 @@ function output(ctx: CliContext, data: unknown, textFn: () => void): void {
 }
 
 function printUsage(): void {
-  console.log(`
+  console.log(
+    `
 Associative Memory CLI
 
 Usage: memory <command> <memory-dir> [options]
@@ -672,6 +699,6 @@ List filters:
   --state <state>      Filter by temporal state
   --min-strength <n>   Minimum strength threshold
   --limit <n>          Max results (default: 50)
-`.trim());
+`.trim(),
+  );
 }
-

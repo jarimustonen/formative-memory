@@ -236,7 +236,10 @@ export class MemoryDatabase {
   }
 
   getAllState(): Array<{ key: string; value: string }> {
-    return this.db.prepare("SELECT key, value FROM state").all() as Array<{ key: string; value: string }>;
+    return this.db.prepare("SELECT key, value FROM state").all() as Array<{
+      key: string;
+      value: string;
+    }>;
   }
 
   deleteState(key: string): void {
@@ -364,7 +367,11 @@ export class MemoryDatabase {
    * On first run (lastConsolidationAt is null), returns strongest memories
    * capped at maxCount to prevent N² explosion on large imports.
    */
-  getMergeSources(minStrength: number, lastConsolidationAt: string | null, maxCount = 500): MemoryRow[] {
+  getMergeSources(
+    minStrength: number,
+    lastConsolidationAt: string | null,
+    maxCount = 500,
+  ): MemoryRow[] {
     if (!lastConsolidationAt) {
       return this.db
         .prepare(
@@ -442,7 +449,9 @@ export class MemoryDatabase {
       }
 
       // Update memory row (id + content)
-      this.db.prepare("UPDATE memories SET id = ?, content = ? WHERE id = ?").run(newId, newContent, oldId);
+      this.db
+        .prepare("UPDATE memories SET id = ?, content = ? WHERE id = ?")
+        .run(newId, newContent, oldId);
 
       // Update FTS
       this.db.prepare("DELETE FROM memory_fts WHERE id = ?").run(oldId);
@@ -501,16 +510,23 @@ export class MemoryDatabase {
 
         // Merge: keep max weight and earliest created_at if association already exists
         const existing = this.db
-          .prepare("SELECT weight, created_at, last_updated_at FROM associations WHERE memory_a = ? AND memory_b = ?")
-          .get(sortedA, sortedB) as { weight: number; created_at: string; last_updated_at: string | null } | undefined;
+          .prepare(
+            "SELECT weight, created_at, last_updated_at FROM associations WHERE memory_a = ? AND memory_b = ?",
+          )
+          .get(sortedA, sortedB) as
+          | { weight: number; created_at: string; last_updated_at: string | null }
+          | undefined;
 
         const mergedWeight = Math.max(assoc.weight, existing?.weight ?? 0);
-        const mergedCreatedAt = existing && existing.created_at < assoc.created_at
-          ? existing.created_at : assoc.created_at;
-        const mergedLastUpdated = [existing?.last_updated_at, assoc.last_updated_at]
-          .filter((v): v is string => v != null)
-          .sort()
-          .at(-1) ?? null;
+        const mergedCreatedAt =
+          existing && existing.created_at < assoc.created_at
+            ? existing.created_at
+            : assoc.created_at;
+        const mergedLastUpdated =
+          [existing?.last_updated_at, assoc.last_updated_at]
+            .filter((v): v is string => v != null)
+            .sort()
+            .at(-1) ?? null;
 
         this.db
           .prepare(
@@ -531,7 +547,9 @@ export class MemoryDatabase {
     const f32 = new Float32Array(embedding);
     for (let i = 0; i < f32.length; i++) {
       if (!Number.isFinite(f32[i])) {
-        throw new Error(`Non-finite value in embedding for ${id} at index ${i} (after Float32 conversion)`);
+        throw new Error(
+          `Non-finite value in embedding for ${id} at index ${i} (after Float32 conversion)`,
+        );
       }
     }
     const buf = Buffer.from(f32.buffer);
@@ -563,15 +581,15 @@ export class MemoryDatabase {
     return rows
       .filter((row) => row.embedding.byteLength > 0 && row.embedding.byteLength % 4 === 0)
       .map((row) => ({
-      id: row.id,
-      embedding: Array.from(
-        new Float32Array(
-          row.embedding.buffer,
-          row.embedding.byteOffset,
-          row.embedding.byteLength / 4,
+        id: row.id,
+        embedding: Array.from(
+          new Float32Array(
+            row.embedding.buffer,
+            row.embedding.byteOffset,
+            row.embedding.byteLength / 4,
+          ),
         ),
-      ),
-    }));
+      }));
   }
 
   /** Bulk fetch embeddings for specific memory IDs. Single query instead of per-id lookups. */
@@ -600,9 +618,10 @@ export class MemoryDatabase {
 
   /** Bulk fetch id→strength map for scoring. Single query instead of per-id lookups. */
   getStrengthMap(): Map<string, number> {
-    const rows = this.db
-      .prepare("SELECT id, strength FROM memories")
-      .all() as Array<{ id: string; strength: number }>;
+    const rows = this.db.prepare("SELECT id, strength FROM memories").all() as Array<{
+      id: string;
+      strength: number;
+    }>;
     const map = new Map<string, number>();
     for (const row of rows) {
       map.set(row.id, row.strength);
@@ -958,8 +977,14 @@ export class MemoryDatabase {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
-        row.session_id, row.turn_id, row.memory_id, row.mode,
-        row.score, row.retrieval_mode, row.message_index, row.created_at,
+        row.session_id,
+        row.turn_id,
+        row.memory_id,
+        row.mode,
+        row.score,
+        row.retrieval_mode,
+        row.message_index,
+        row.created_at,
       );
   }
 
@@ -1073,12 +1098,12 @@ export class MemoryDatabase {
   /** Return the most recent attribution row for a memory, or null. */
   getLatestAttributionByMemory(memoryId: string): AttributionRow | null {
     return (
-      this.db
+      (this.db
         .prepare(
           "SELECT * FROM message_memory_attribution WHERE memory_id = ? ORDER BY created_at DESC LIMIT 1",
         )
-        .get(memoryId) as AttributionRow | undefined
-    ) ?? null;
+        .get(memoryId) as AttributionRow | undefined) ?? null
+    );
   }
 
   getAttributionsForTurn(turnId: string): AttributionRow[] {
@@ -1089,7 +1114,8 @@ export class MemoryDatabase {
 
   /** Raw insert for import — validates enum/timestamp fields before insert. */
   insertAttributionRaw(row: AttributionRow): void {
-    if (!AttributionEvidenceGuard.is(row.evidence)) throw new Error(`Invalid evidence: ${row.evidence}`);
+    if (!AttributionEvidenceGuard.is(row.evidence))
+      throw new Error(`Invalid evidence: ${row.evidence}`);
     assertIsoUtcTimestamp(row.created_at, "attribution created_at");
     if (row.updated_at != null) assertIsoUtcTimestamp(row.updated_at, "attribution updated_at");
     this.db
@@ -1099,15 +1125,19 @@ export class MemoryDatabase {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
-        row.message_id, row.memory_id, row.evidence, row.confidence,
-        row.turn_id, row.created_at, row.updated_at, row.reinforcement_applied,
+        row.message_id,
+        row.memory_id,
+        row.evidence,
+        row.confidence,
+        row.turn_id,
+        row.created_at,
+        row.updated_at,
+        row.reinforcement_applied,
       );
   }
 
   getAllAttributions(): AttributionRow[] {
-    return this.db
-      .prepare("SELECT * FROM message_memory_attribution")
-      .all() as AttributionRow[];
+    return this.db.prepare("SELECT * FROM message_memory_attribution").all() as AttributionRow[];
   }
 
   /** Get attribution rows not yet processed by consolidation reinforcement. */
@@ -1227,7 +1257,9 @@ export class MemoryDatabase {
 
   insertAlias(oldId: string, newId: string, reason: string, createdAt: string): void {
     this.db
-      .prepare("INSERT OR REPLACE INTO memory_aliases (old_id, new_id, reason, created_at) VALUES (?, ?, ?, ?)")
+      .prepare(
+        "INSERT OR REPLACE INTO memory_aliases (old_id, new_id, reason, created_at) VALUES (?, ?, ?, ?)",
+      )
       .run(oldId, newId, reason, createdAt);
   }
 
@@ -1256,16 +1288,19 @@ export class MemoryDatabase {
   }
 
   getAlias(oldId: string): string | null {
-    const row = this.db
-      .prepare("SELECT new_id FROM memory_aliases WHERE old_id = ?")
-      .get(oldId) as { new_id: string } | undefined;
+    const row = this.db.prepare("SELECT new_id FROM memory_aliases WHERE old_id = ?").get(oldId) as
+      | { new_id: string }
+      | undefined;
     return row?.new_id ?? null;
   }
 
   getAllAliases(): Array<{ old_id: string; new_id: string; reason: string; created_at: string }> {
-    return this.db
-      .prepare("SELECT * FROM memory_aliases ORDER BY created_at ASC")
-      .all() as Array<{ old_id: string; new_id: string; reason: string; created_at: string }>;
+    return this.db.prepare("SELECT * FROM memory_aliases ORDER BY created_at ASC").all() as Array<{
+      old_id: string;
+      new_id: string;
+      reason: string;
+      created_at: string;
+    }>;
   }
 
   /** Get all old IDs that were aliased to this new ID (reverse lookup). */
@@ -1310,7 +1345,9 @@ export class MemoryDatabase {
       return result;
     } catch (err) {
       this.txDepth--;
-      try { this.db.exec("ROLLBACK"); } catch {}
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {}
       throw err;
     }
   }

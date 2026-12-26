@@ -40,7 +40,10 @@ const MAX_SESSIONS = 200;
  * shared with the tools through the session key.
  */
 export class TurnLedgers {
-  private readonly sessions = new Map<string, { turnKey: string | null; ledger: TurnMemoryLedger }>();
+  private readonly sessions = new Map<
+    string,
+    { turnKey: string | null; ledger: TurnMemoryLedger }
+  >();
 
   /** The current turn's ledger. */
   current(sessionKey: string): TurnMemoryLedger {

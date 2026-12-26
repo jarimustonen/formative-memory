@@ -40,10 +40,7 @@ export type HostLogger = {
  * Create a logger that forwards to the host logger at or above the
  * configured minimum level.
  */
-export function createLogger(opts: {
-  verbose?: boolean;
-  host?: HostLogger;
-}): Logger {
+export function createLogger(opts: { verbose?: boolean; host?: HostLogger }): Logger {
   const minLevel: LogLevel = opts.verbose ? "debug" : "info";
   const minOrder = LEVEL_ORDER[minLevel];
   const host = opts.host;
@@ -51,7 +48,11 @@ export function createLogger(opts: {
   function stringifyArg(a: unknown): string {
     if (a instanceof Error) return a.stack || a.message;
     if (typeof a === "object" && a !== null) {
-      try { return JSON.stringify(a); } catch { return "[Unserializable]"; }
+      try {
+        return JSON.stringify(a);
+      } catch {
+        return "[Unserializable]";
+      }
     }
     return String(a);
   }
@@ -63,9 +64,7 @@ export function createLogger(opts: {
 
     if (host) {
       // Host logger accepts a single string — inline extra args.
-      const suffix = args.length > 0
-        ? " " + args.map(stringifyArg).join(" ")
-        : "";
+      const suffix = args.length > 0 ? " " + args.map(stringifyArg).join(" ") : "";
       const line = `${prefix} ${msg}${suffix}`;
       if (level === "debug") {
         (host.debug ?? host.info)(line);

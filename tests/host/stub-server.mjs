@@ -24,9 +24,7 @@ export function embed(text) {
 }
 
 const textOf = (content) =>
-  typeof content === "string"
-    ? content
-    : (content ?? []).map((part) => part.text ?? "").join("\n");
+  typeof content === "string" ? content : (content ?? []).map((part) => part.text ?? "").join("\n");
 
 function answer(messages) {
   // The host may add context messages after what the user said.
@@ -43,7 +41,8 @@ function answer(messages) {
         : "[]",
     };
   }
-  if (text.startsWith("Merge these two memory notes")) return { text: "Merged: tabs, never spaces" };
+  if (text.startsWith("Merge these two memory notes"))
+    return { text: "Merged: tabs, never spaces" };
 
   const from = messages.findLastIndex(isCommand);
   const lastAnswer = messages.findLastIndex((m) => m.role === "assistant" && !m.tool_calls);
@@ -70,7 +69,11 @@ export async function startStub() {
     };
     if (req.url.endsWith("/embeddings")) {
       const inputs = [body.input].flat();
-      state.embeddings.push({ inputs, auth: req.headers.authorization, failed: state.failEmbeddings });
+      state.embeddings.push({
+        inputs,
+        auth: req.headers.authorization,
+        failed: state.failEmbeddings,
+      });
       if (state.failEmbeddings) {
         return json(429, { error: { code: "credit_balance_exhausted", message: "no credit" } });
       }

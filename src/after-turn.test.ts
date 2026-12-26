@@ -67,17 +67,17 @@ describe("findLastAssistantMessageIndex", () => {
 
   it("respects startIndex — skips messages before it", () => {
     const msgs = [
-      { role: "assistant", content: "old" },   // index 0 — pre-prompt
-      { role: "user", content: "new" },         // index 1
-      { role: "assistant", content: "current" },// index 2
+      { role: "assistant", content: "old" }, // index 0 — pre-prompt
+      { role: "user", content: "new" }, // index 1
+      { role: "assistant", content: "current" }, // index 2
     ];
     expect(findLastAssistantMessageIndex(msgs, 1)).toBe(2);
   });
 
   it("returns -1 when no assistant message after startIndex", () => {
     const msgs = [
-      { role: "assistant", content: "old" },   // index 0 — pre-prompt
-      { role: "user", content: "new" },         // index 1
+      { role: "assistant", content: "old" }, // index 0 — pre-prompt
+      { role: "user", content: "new" }, // index 1
     ];
     expect(findLastAssistantMessageIndex(msgs, 1)).toBe(-1);
   });
@@ -196,9 +196,7 @@ describe("parseFeedbackCalls", () => {
   });
 
   it("handles string content gracefully", () => {
-    const msgs = makeMessages(0, [
-      { role: "assistant", content: "just text, no tool calls" },
-    ]);
+    const msgs = makeMessages(0, [{ role: "assistant", content: "just text, no tool calls" }]);
     expect(parseFeedbackCalls(msgs, 0)).toEqual([]);
   });
 
@@ -299,11 +297,13 @@ describe("processAfterTurn", () => {
   const MEM_C = "cccc3333cccc3333cccc3333cccc3333cccc3333cccc3333cccc3333cccc3333";
   const MEM_D = "dddd4444dddd4444dddd4444dddd4444dddd4444dddd4444dddd4444dddd4444";
 
-  function defaultParams(overrides: Partial<{
-    ledger: TurnMemoryLedger;
-    messages: unknown[];
-    prePromptMessageCount: number;
-  }> = {}) {
+  function defaultParams(
+    overrides: Partial<{
+      ledger: TurnMemoryLedger;
+      messages: unknown[];
+      prePromptMessageCount: number;
+    }> = {},
+  ) {
     return {
       sessionId: SESSION_ID,
       turnId: TURN_ID,
@@ -497,9 +497,9 @@ describe("processAfterTurn", () => {
 
     // Pre-prompt contains an old assistant message, but current turn has only user input
     const messages = [
-      { role: "user", content: "old question" },       // pre-prompt
-      { role: "assistant", content: "old answer" },     // pre-prompt (index 1)
-      { role: "user", content: "new question" },        // current turn
+      { role: "user", content: "old question" }, // pre-prompt
+      { role: "assistant", content: "old answer" }, // pre-prompt (index 1)
+      { role: "user", content: "new question" }, // current turn
     ];
 
     processAfterTurn(defaultParams({ ledger, messages, prePromptMessageCount: 2 }));

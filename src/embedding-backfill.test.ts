@@ -33,7 +33,9 @@ afterEach(() => {
 
 describe("EmbeddingBackfill", () => {
   it("embeds only what lacks a usable vector", async () => {
-    const [good, missing, other] = await Promise.all(["good", "missing", "other model"].map(remember));
+    const [good, missing, other] = await Promise.all(
+      ["good", "missing", "other model"].map(remember),
+    );
     db().setEmbedding(good.id, [0, 1, 0]);
     db().setEmbedding(other.id, [1, 2, 3, 4]);
     expect(backfill.pending()).toBe(2);

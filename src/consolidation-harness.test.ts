@@ -158,9 +158,7 @@ describe("consolidation harness", () => {
     });
 
     it("single memory — decay, stays working", async () => {
-      loadFixture([
-        { id: id("fct00001"), content: "Alex's favorite color is green." },
-      ]);
+      loadFixture([{ id: id("fct00001"), content: "Alex's favorite color is green." }]);
 
       const result = await consolidate();
 
@@ -179,13 +177,15 @@ describe("consolidation harness", () => {
       loadFixture([
         {
           id: id("hlsnki01"),
-          content: "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday to Friday.",
+          content:
+            "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday to Friday.",
           temporal_state: "future",
           temporal_anchor: "2026-04-13",
         },
         {
           id: id("hlsnki02"),
-          content: "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday through Friday.",
+          content:
+            "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday through Friday.",
           temporal_state: "future",
           temporal_anchor: "2026-04-13",
         },
@@ -208,11 +208,13 @@ describe("consolidation harness", () => {
       loadFixture([
         {
           id: id("hlsnki01"),
-          content: "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday to Friday.",
+          content:
+            "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday to Friday.",
         },
         {
           id: id("hlsnki02"),
-          content: "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday through Friday.",
+          content:
+            "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday through Friday.",
         },
       ]);
 
@@ -232,8 +234,10 @@ describe("consolidation harness", () => {
     });
 
     it("LLM merge produces a single coherent sentence, not concatenation", async () => {
-      const contentA = "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday to Friday.";
-      const contentB = "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday through Friday.";
+      const contentA =
+        "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday to Friday.";
+      const contentB =
+        "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday through Friday.";
 
       loadFixture([
         { id: id("hlsnki01"), content: contentA },
@@ -256,7 +260,9 @@ describe("consolidation harness", () => {
       expect(merged).toBeDefined();
 
       // Merged content should be SHORTER than either original (concise synthesis)
-      expect(merged!.content.length).toBeLessThanOrEqual(Math.max(contentA.length, contentB.length));
+      expect(merged!.content.length).toBeLessThanOrEqual(
+        Math.max(contentA.length, contentB.length),
+      );
 
       // Should NOT contain both originals verbatim (that's concatenation, not merging)
       expect(merged!.content).not.toContain(contentA);
@@ -271,11 +277,13 @@ describe("consolidation harness", () => {
       loadFixture([
         {
           id: id("hlsnki01"),
-          content: "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday to Friday.",
+          content:
+            "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday to Friday.",
         },
         {
           id: id("hlsnki02"),
-          content: "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday through Friday.",
+          content:
+            "Alex is on a business trip in Helsinki during week 15 in April 2026 from Monday through Friday.",
         },
       ]);
 
@@ -407,7 +415,7 @@ describe("consolidation harness", () => {
       // Check associations were created
       const assocs = db.getAssociations(id("color001"));
       expect(assocs.length).toBeGreaterThan(0);
-      const assocIds = assocs.map((a) => a.memory_a === id("color001") ? a.memory_b : a.memory_a);
+      const assocIds = assocs.map((a) => (a.memory_a === id("color001") ? a.memory_b : a.memory_a));
       expect(assocIds).toContain(id("nature01"));
       // Unrelated memory should not be associated
       expect(assocIds).not.toContain(id("unrelat1"));
@@ -497,9 +505,8 @@ describe("consolidation harness", () => {
 
       // Green and Leevi should be associated (co-retrieved in turn t2)
       const assocs = db.getAssociations(id("green001"));
-      const assocIds = assocs.map((a) => a.memory_a === id("green001") ? a.memory_b : a.memory_a);
+      const assocIds = assocs.map((a) => (a.memory_a === id("green001") ? a.memory_b : a.memory_a));
       expect(assocIds).toContain(id("leevi001"));
     });
   });
 });
-

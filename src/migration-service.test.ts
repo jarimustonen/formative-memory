@@ -185,7 +185,12 @@ describe("runMigration", () => {
         temporal_anchor: null,
         sub_segments: [
           { content: "Sub item 1", type: "fact", temporal_state: "none", temporal_anchor: null },
-          { content: "Sub item 2", type: "decision", temporal_state: "past", temporal_anchor: "2026-03-15" },
+          {
+            content: "Sub item 2",
+            type: "decision",
+            temporal_state: "past",
+            temporal_anchor: "2026-03-15",
+          },
         ],
       }));
 
@@ -246,8 +251,28 @@ describe("runMigration", () => {
 describe("buildEnrichmentPrompt", () => {
   it("includes segment content and metadata", () => {
     const segments = [
-      { id: 0, source_file: "MEMORY.md", heading: "# Facts", heading_level: 1, date: null, evergreen: true, content: "SQLite is our database", char_count: 22, session: false },
-      { id: 1, source_file: "memory/2026-03-15.md", heading: "# Notes", heading_level: 1, date: "2026-03-15", evergreen: false, content: "Sprint planning notes", char_count: 21, session: false },
+      {
+        id: 0,
+        source_file: "MEMORY.md",
+        heading: "# Facts",
+        heading_level: 1,
+        date: null,
+        evergreen: true,
+        content: "SQLite is our database",
+        char_count: 22,
+        session: false,
+      },
+      {
+        id: 1,
+        source_file: "memory/2026-03-15.md",
+        heading: "# Notes",
+        heading_level: 1,
+        date: "2026-03-15",
+        evergreen: false,
+        content: "Sprint planning notes",
+        char_count: 21,
+        session: false,
+      },
     ];
 
     const prompt = buildEnrichmentPrompt(segments);
@@ -263,7 +288,17 @@ describe("buildEnrichmentPrompt", () => {
 
   it("includes type and temporal_state instructions", () => {
     const prompt = buildEnrichmentPrompt([
-      { id: 0, source_file: "test.md", heading: null, heading_level: null, date: null, evergreen: false, content: "Test", char_count: 4, session: false },
+      {
+        id: 0,
+        source_file: "test.md",
+        heading: null,
+        heading_level: null,
+        date: null,
+        evergreen: false,
+        content: "Test",
+        char_count: 4,
+        session: false,
+      },
     ]);
 
     expect(prompt).toContain("fact");
@@ -378,7 +413,9 @@ describe("cleanupWorkspaceFiles", () => {
         const original = match?.[1] ?? "";
         // Return ~80% of original to pass retention ratio
         const kept = original.slice(0, Math.max(30, Math.floor(original.length * 0.8)));
-        return kept || "# Cleaned content\n\nThis file has been cleaned and memory instructions removed.";
+        return (
+          kept || "# Cleaned content\n\nThis file has been cleaned and memory instructions removed."
+        );
       }),
       logger: { info: vi.fn(), warn: vi.fn() },
       ...overrides,
@@ -442,7 +479,10 @@ Use weather to check forecasts.`,
   });
 
   it("skips file if LLM returns too-short content and reports error", async () => {
-    writeFileSync(join(tmpDir, "AGENTS.md"), "Update MEMORY.md with stuff\n\nLots of content here.");
+    writeFileSync(
+      join(tmpDir, "AGENTS.md"),
+      "Update MEMORY.md with stuff\n\nLots of content here.",
+    );
     const deps = createCleanupDeps({
       llm: vi.fn(async () => ""),
     });

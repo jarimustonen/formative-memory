@@ -2,32 +2,36 @@
   "name": "formative-memory",
   "version": "0.6.0",
   "description": "Memory plugin for OpenClaw. Agent's memories strengthen through use, fade when unused, and consolidate overnight.",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/jarimustonen/formative-memory.git"
-  },
+  "keywords": [
+    "ai-agents",
+    "ai-memory",
+    "associative-memory",
+    "llm-tools",
+    "memory",
+    "openclaw",
+    "plugin"
+  ],
   "homepage": "https://github.com/jarimustonen/formative-memory",
   "bugs": {
     "url": "https://github.com/jarimustonen/formative-memory/issues"
   },
+  "license": "MIT",
   "author": "Jari Mustonen",
-  "keywords": [
-    "openclaw",
-    "memory",
-    "associative-memory",
-    "ai-memory",
-    "ai-agents",
-    "llm-tools",
-    "plugin"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jarimustonen/formative-memory.git"
+  },
+  "bin": {
+    "memory": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "openclaw.plugin.json"
   ],
   "type": "module",
   "main": "dist/index.js",
   "exports": {
     ".": "./dist/index.js"
-  },
-  "bin": {
-    "memory": "./dist/cli.js"
   },
   "scripts": {
     "build": "tsdown",
@@ -62,10 +66,6 @@
     "node": ">=24.16.0"
   },
   "packageManager": "pnpm@12.31.0",
-  "files": [
-    "dist",
-    "openclaw.plugin.json"
-  ],
   "openclaw": {
     "extensions": [
       "./dist/index.js"

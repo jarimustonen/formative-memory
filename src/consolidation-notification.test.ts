@@ -123,7 +123,6 @@ describe("formatConsolidationNotification", () => {
 
     expect(mockCallLlm).toHaveBeenCalledOnce();
     expect(result).toBe("I tidied up my memories while you were away.");
-
   });
 
   it("falls back to short message when LLM fails", async () => {
@@ -135,7 +134,6 @@ describe("formatConsolidationNotification", () => {
     });
 
     expect(result).toBe("Memory maintenance complete.");
-
   });
 
   it("falls back to short message when no LLM config available", async () => {
@@ -158,7 +156,6 @@ describe("formatConsolidationNotification", () => {
     const config = mockCallLlm.mock.calls[0][1];
     expect(config.maxTokens).toBe(1024);
     expect(config.timeoutMs).toBe(30_000);
-
   });
 });
 
@@ -222,7 +219,6 @@ describe("formatTemporalNotification", () => {
 
     expect(mockCallLlm).toHaveBeenCalledOnce();
     expect(result).toBe("Some events have arrived!");
-
   });
 
   it("falls back on LLM failure", async () => {
@@ -234,7 +230,6 @@ describe("formatTemporalNotification", () => {
     });
 
     expect(result).toBe("Temporal memory review complete.");
-
   });
 
   it("falls back to short message when no LLM config and count > 0", async () => {

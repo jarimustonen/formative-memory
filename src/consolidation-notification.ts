@@ -56,10 +56,14 @@ export function formatDetailedReport(result: ConsolidationResult): string {
 export function buildSummaryPrompt(summary: ConsolidationSummary, personaHint?: string): string {
   const parts: string[] = [];
 
-  parts.push("You are generating a short notification about a memory maintenance cycle that just completed.");
+  parts.push(
+    "You are generating a short notification about a memory maintenance cycle that just completed.",
+  );
   parts.push("Write 1–3 sentences summarizing what happened in a natural, conversational tone.");
   parts.push("Focus on what matters to the user — skip zeros and uninteresting details.");
-  parts.push("Do NOT mention technical terms like 'reinforcement', 'decay', 'pruning', 'GC', or 'associations'.");
+  parts.push(
+    "Do NOT mention technical terms like 'reinforcement', 'decay', 'pruning', 'GC', or 'associations'.",
+  );
   parts.push("Use metaphors related to memory, sleep, or organizing thoughts.");
 
   if (personaHint) {
@@ -87,9 +91,7 @@ export function buildSummaryPrompt(summary: ConsolidationSummary, personaHint?: 
  * Format the detailed temporal transitions report.
  */
 export function formatTemporalDetailedReport(count: number): string {
-  return count > 0
-    ? `Temporal transitions: ${count} updated.`
-    : "No temporal transitions needed.";
+  return count > 0 ? `Temporal transitions: ${count} updated.` : "No temporal transitions needed.";
 }
 
 /**
@@ -100,15 +102,21 @@ export function buildTemporalSummaryPrompt(count: number, personaHint?: string):
 
   parts.push("You are generating a short notification about a scheduled temporal memory review.");
   parts.push("Write 1–2 sentences summarizing what happened in a natural, conversational tone.");
-  parts.push("Temporal transitions mean some memories about future events became present or past, based on their dates.");
-  parts.push("Do NOT use technical terms. Use natural language about time passing, events arriving, or dates changing.");
+  parts.push(
+    "Temporal transitions mean some memories about future events became present or past, based on their dates.",
+  );
+  parts.push(
+    "Do NOT use technical terms. Use natural language about time passing, events arriving, or dates changing.",
+  );
 
   if (personaHint) {
     parts.push(`\nPersona: ${personaHint}. Match this voice and style.`);
   }
 
   if (count > 0) {
-    parts.push(`\n${count} memories had their time perspective updated (e.g. a future event is now happening, or a present event is now in the past).`);
+    parts.push(
+      `\n${count} memories had their time perspective updated (e.g. a future event is now happening, or a present event is now in the past).`,
+    );
   } else {
     parts.push("\nNo memories needed time updates right now — everything is current.");
   }
@@ -194,7 +202,8 @@ export function formatMergeSkippedNotice(
 
 // -- Error notification formatting --
 
-const CONSOLIDATION_ERROR_SHORT = "Memory maintenance encountered an issue — I'll retry next cycle.";
+const CONSOLIDATION_ERROR_SHORT =
+  "Memory maintenance encountered an issue — I'll retry next cycle.";
 const TEMPORAL_ERROR_SHORT = "Temporal memory review encountered an issue — I'll retry next cycle.";
 
 export type ErrorNotificationContext = {

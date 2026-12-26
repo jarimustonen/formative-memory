@@ -87,7 +87,10 @@ export async function executeMerge(
       { id: memB.id, content: memB.content, type: memB.type },
     );
   } catch (err) {
-    log.error(`merge: content production failed for ${pair.a.slice(0, 8)}… + ${pair.b.slice(0, 8)}…`, err);
+    log.error(
+      `merge: content production failed for ${pair.a.slice(0, 8)}… + ${pair.b.slice(0, 8)}…`,
+      err,
+    );
     throw err;
   }
 
@@ -181,10 +184,14 @@ export async function executeMerge(
     );
     if (log.isDebugEnabled()) {
       if (originalsWeakened.length > 0) {
-        log.debug(`merge: weakened originals: ${originalsWeakened.map((id) => id.slice(0, 8) + "…").join(", ")}`);
+        log.debug(
+          `merge: weakened originals: ${originalsWeakened.map((id) => id.slice(0, 8) + "…").join(", ")}`,
+        );
       }
       if (intermediatesDeleted.length > 0) {
-        log.debug(`merge: deleted intermediates: ${intermediatesDeleted.map((id) => id.slice(0, 8) + "…").join(", ")}`);
+        log.debug(
+          `merge: deleted intermediates: ${intermediatesDeleted.map((id) => id.slice(0, 8) + "…").join(", ")}`,
+        );
       }
     }
 

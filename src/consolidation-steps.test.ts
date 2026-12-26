@@ -38,11 +38,7 @@ afterEach(() => {
   rmSync(tmpDir, { recursive: true, force: true });
 });
 
-function insertMemory(
-  id: string,
-  strength: number,
-  consolidated = false,
-) {
+function insertMemory(id: string, strength: number, consolidated = false) {
   db.insertMemory({
     id,
     type: "fact",
@@ -161,10 +157,7 @@ describe("applyCatchUpDecay", () => {
     applyCatchUpDecay(db, daysAgo(3, now), now);
 
     // floor(3) - 1 = 2 catch-up cycles
-    expect(db.getMemory("working")!.strength).toBeCloseTo(
-      0.8 * Math.pow(DECAY_WORKING, 2),
-      10,
-    );
+    expect(db.getMemory("working")!.strength).toBeCloseTo(0.8 * Math.pow(DECAY_WORKING, 2), 10);
     expect(db.getMemory("consolidated")!.strength).toBeCloseTo(
       0.8 * Math.pow(DECAY_CONSOLIDATED, 2),
       10,
@@ -216,10 +209,7 @@ describe("applyCatchUpDecay", () => {
     applyCatchUpDecay(db, lastConsolidation, now);
 
     // baseline = max(10 days ago, 3 days ago) = 3 days ago → floor(3) - 1 = 2 cycles
-    expect(db.getMemory("mid-mem")!.strength).toBeCloseTo(
-      0.8 * Math.pow(DECAY_WORKING, 2),
-      10,
-    );
+    expect(db.getMemory("mid-mem")!.strength).toBeCloseTo(0.8 * Math.pow(DECAY_WORKING, 2), 10);
   });
 });
 
@@ -883,4 +873,3 @@ describe("promoteWorkingToConsolidated", () => {
     expect(promoteWorkingToConsolidated(db)).toBe(0);
   });
 });
-

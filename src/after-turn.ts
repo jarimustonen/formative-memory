@@ -112,9 +112,7 @@ export function processAfterTurn(params: AfterTurnParams): void {
       params.messages,
       params.prePromptMessageCount,
     );
-    const messageId = lastAssistantIdx !== -1
-      ? `${turnId}:msg:${lastAssistantIdx}`
-      : null;
+    const messageId = lastAssistantIdx !== -1 ? `${turnId}:msg:${lastAssistantIdx}` : null;
 
     if (messageId) {
       for (const memoryId of ledger.autoInjected.keys()) {
@@ -158,10 +156,7 @@ export function processAfterTurn(params: AfterTurnParams): void {
     //    (feedback can arrive in a later turn).
     //    Feedback processing is independent of the current turn having an
     //    assistant message — it targets existing attribution rows.
-    const feedbackCalls = parseFeedbackCalls(
-      params.messages,
-      params.prePromptMessageCount,
-    );
+    const feedbackCalls = parseFeedbackCalls(params.messages, params.prePromptMessageCount);
 
     for (const { memoryId: givenId, rating } of feedbackCalls) {
       // The agent sees 8-character ids; attributions use full ones.
@@ -204,7 +199,11 @@ export function processAfterTurn(params: AfterTurnParams): void {
 export function findLastAssistantMessageIndex(messages: unknown[], startIndex = 0): number {
   for (let i = messages.length - 1; i >= startIndex; i--) {
     const msg = messages[i];
-    if (msg != null && typeof msg === "object" && (msg as Record<string, unknown>).role === "assistant") {
+    if (
+      msg != null &&
+      typeof msg === "object" &&
+      (msg as Record<string, unknown>).role === "assistant"
+    ) {
       return i;
     }
   }
