@@ -44,3 +44,7 @@ Roll v0.6 of formative-memory (compatible with OpenClaw v2026.5.26) into Sylvia 
 ### 2026-12-26T16:49:38Z · @agent
 
 Installed on the first production host. All memories, associations and vectors kept; real embeddings, recall, tools and capture work. The first night's consolidation is still to be seen before the second host.
+
+### 2026-12-26T19:32:07Z · @agent
+
+0.6.0 is published on npm from the v0.6.0 tag, with provenance. Later versions need only a tag. The second host gets automatic recall and capture too, once the first host's night has been checked.
