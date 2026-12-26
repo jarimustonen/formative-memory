@@ -40,3 +40,7 @@ Roll v0.6 of formative-memory (compatible with OpenClaw v2026.5.26) into Sylvia 
 ### 2026-12-26T16:26:41Z · @agent
 
 0.6.0 now targets OpenClaw 2026.10.5 and newer. Database: one new table, same schema version, and 0.5.5 still opens it. Rollback: install 0.5.5 again. Left to do: a live trial on one host, a night of consolidation there, then the other host. Publishing waits for that.
+
+### 2026-12-26T16:49:38Z · @agent
+
+Installed on the first production host. All memories, associations and vectors kept; real embeddings, recall, tools and capture work. The first night's consolidation is still to be seen before the second host.

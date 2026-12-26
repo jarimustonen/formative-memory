@@ -2,12 +2,13 @@
 created: 2026-05-28
 updated: 2026-12-26
 type: chore
-status: open
+status: done
 priority: normal
 related: ['@codex-harness-compat', '@production-rollout-v06']
 labels:
 - v0.6
 - blocked-by:production-rollout-v06
+closed: 2026-12-26
 ---
 
 # Live Codex harness smoke test at v2026.5.26 upgrade
@@ -44,3 +45,9 @@ Gated on the v2026.5.26 upgrade tracked by `@production-rollout-v06`. If that up
 ### 2026-12-26T16:26:41Z · @agent
 
 Status at 0.6.0: the references above to docs/v0.6, the warning in src/index.ts and the contract test are gone. The host now hands finished turns to commitTurn() in the same form for every harness, and native Codex runs support context engines. Not yet seen on a real Codex run: recall in the prompt, memory tools, and capture without reasoning or tool payloads. The live trial of 0.6.0 is the chance to check it.
+
+## Resolution
+
+### 2026-12-26T16:49:38Z · @issuectl
+
+Seen on a production host with 0.6.0 and a subscription-backed Codex model: memories were injected into the turn, memory_search returned hybrid results, and the finished turn was recorded and went through auto-capture without errors.

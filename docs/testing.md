@@ -1,6 +1,6 @@
 ---
 title: Testing
-summary: What the unit tests and the real-host test cover, and how to move to a new OpenClaw version.
+summary: What the unit tests and the real-host test cover, how to move to a new OpenClaw version, and how to release.
 read_when:
   - You are changing how the plugin talks to OpenClaw
   - You are updating the pinned OpenClaw version
@@ -28,3 +28,9 @@ Without an argument it uses the OpenClaw in `node_modules`. With one, such as `p
 2. Run `pnpm check`. `src/openclaw-sdk.d.ts` declares the SDK entry points that ship without types; compare it with the host's documentation if embeddings or credentials changed.
 3. Run `pnpm test:host`, and again with the oldest version in `peerDependencies`. Look for deprecation warnings about `formative-memory` in the output with `KEEP=1`.
 4. Raise `peerDependencies.openclaw` and `openclaw.compat.pluginApi` only when the plugin needs something older hosts lack, together with the version in `.github/workflows/ci.yml`.
+
+## Releasing
+
+1. Set the version with `pnpm version <x.y.z> --no-git-tag-version` and put the date in `CHANGELOG.md`.
+2. Commit, push, and wait for CI on main.
+3. Push the tag `v<x.y.z>`. `.github/workflows/release.yml` checks everything again, publishes to npm and creates the GitHub release.
