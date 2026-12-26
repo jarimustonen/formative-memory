@@ -1,14 +1,15 @@
 ---
 created: 2026-06-04
-updated: 2026-06-04
+updated: 2026-12-26
 type: bug
-status: open
+status: fixed
 priority: normal
 commits:
 - hash: 1da1611
   summary: 'fix(recall): BM25 fallback on any embedding error + degraded-mode notice'
 - hash: 8c5c9d5
   summary: 'fix(recall): apply review fixes — degraded signal owned by manager, notice re-applied freshly'
+closed: 2026-12-26
 ---
 
 # Recall fails silently when embedding provider errors (quota exhausted)
@@ -46,3 +47,9 @@ embedding provider configured at all). This bug is narrower: even when an
 embedding provider IS configured, transient provider errors must not turn
 recall into a silent empty result. The fixes here strengthen the same
 fallback path that issue depends on.
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+Search falls back to keywords on any embedding error, and the prompt and the tool result say so.

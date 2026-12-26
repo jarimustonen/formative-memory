@@ -1,12 +1,13 @@
 ---
 created: 2026-04-21
-updated: 2026-04-21
+updated: 2026-12-26
 type: chore
 reporter: jari
 assignee: jari
-status: open
+status: done
 priority: high
 slug: wildly-thin-fold
+closed: 2026-12-26
 ---
 
 # Repo cleanup for public release
@@ -30,3 +31,9 @@ Prepare the formative-memory repo for public visibility. Must be done before any
 - [ ] README: evidence/examples-osio (before/after-esimerkki)
 - [ ] autoCapture-toiminnon dokumentointi (mitä tallentaa, tietosuoja)
 - [ ] Tag v0.1.0 release
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+Everything in the scope exists. A gitleaks scan of the full history found nothing.

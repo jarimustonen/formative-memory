@@ -1,12 +1,13 @@
 ---
 created: 2026-04-20
-updated: 2026-05-26
+updated: 2026-12-26
 type: feature
 reporter: jari
 assignee: ''
-status: open
+status: done
 priority: normal
 slug: entirely-wrong-sack
+closed: 2026-12-26
 ---
 
 # Association-augmented recall
@@ -29,3 +30,9 @@ The association graph should actively participate in retrieval: when a memory sc
 - `src/context-engine.ts` — `assemble()` / recall logic
 - `src/memory-manager.ts` — `search()` / `recall()` implementation
 - `src/db.ts` — `getAssociations()` storage layer
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+MemoryManager.augmentedSearch() expands the best hits through their associations, and recall uses it.

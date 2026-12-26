@@ -1,12 +1,13 @@
 ---
 created: 2026-04-15
-updated: 2026-04-15
+updated: 2026-12-26
 type: feature
 reporter: jari
 assignee: jari
-status: open
+status: done
 priority: normal
 slug: moderately-gruesome-cork
+closed: 2026-12-26
 ---
 
 # FTS fallback for embedding-free operation
@@ -29,3 +30,8 @@ This would enable:
 - [ ] Document FTS-only mode as a supported configuration
 - [ ] Consider hybrid mode: FTS primary with optional embedding re-ranking
 
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+Keyword-only operation is a documented setting (requireEmbedding: false) that sends nothing to an embedding provider, and the automatic fallback when embeddings fail. Ranking got phrase, AND and OR passes, term coverage and recency earlier.

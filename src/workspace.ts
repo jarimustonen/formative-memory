@@ -63,6 +63,8 @@ export class MemoryWorkspace {
   private readonly breaker: EmbeddingCircuitBreaker;
   private embedder: Promise<TextEmbedder> | null = null;
   private resolveFailure: { error: Error; at: number } | null = null;
+  /** Counts /memory-reembed runs, to tell vectors of the previous set apart. */
+  private vectorSet = 0;
   private consolidating: Promise<ConsolidationResult> | null = null;
 
   constructor(options: MemoryWorkspaceOptions) {
@@ -231,14 +233,19 @@ export class MemoryWorkspace {
     return vectors;
   }
 
-  /** After a failed call, look the credentials up again: they may have changed. */
   private async tracked<T>(call: () => Promise<T>): Promise<T> {
+    const { vectorSet } = this;
+    let result: T;
     try {
-      return await call();
+      result = await call();
     } catch (err) {
-      this.embedder = null;
+      // Look the credentials up again next time: they may have changed.
+      if (vectorSet === this.vectorSet) this.embedder = null;
       throw err;
     }
+    // A vector requested before /memory-reembed must not end up among the new ones.
+    if (vectorSet !== this.vectorSet) throw new Error("The embedding model was just changed");
+    return result;
   }
 
   private rememberIdentity(embedder: TextEmbedder, vector: number[]): void {
@@ -263,7 +270,10 @@ export class MemoryWorkspace {
     const embedder = await this.resolveEmbedder(null);
     await embedder.embedQuery("test");
 
+    await this.backfill.idle();
+
     const db = this.manager.getDatabase();
+    this.vectorSet++;
     db.transaction(() => {
       db.deleteAllEmbeddings();
       for (const key of [STATE_PROVIDER, STATE_MODEL, STATE_DIMENSIONS]) db.deleteState(key);

@@ -1,12 +1,13 @@
 ---
 created: 2026-04-14
-updated: 2026-04-14
+updated: 2026-12-26
 type: feature
 reporter: jari
 assignee: jari
-status: open
+status: done
 priority: normal
 slug: downright-judicious-hammer
+closed: 2026-12-26
 ---
 
 # User-configurable salience profile for autoCapture
@@ -94,3 +95,9 @@ The extraction LLM assigns a type to each extracted fact. Types are used for mer
 - Automatic profile learning/updating from conversation patterns
 - Per-type salience weighting (e.g. "preferences are more important than project context")
 - UI for profile editing
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+salience.md in the memory directory is created with defaults, read by auto-capture and by the memory_store instructions, and can be edited without a restart.

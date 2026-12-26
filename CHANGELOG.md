@@ -43,6 +43,7 @@ longer put memories into the prompt or captured conversations, and every
 - Consolidation after a long pause no longer deletes memories. A gap of a month
   used to weaken every unmerged memory to the point of being pruned.
 - Merged memories get a vector.
+- Incognito sessions are not captured.
 - `memory_feedback` counts. OpenClaw's tool calls were not recognised, and the
   short ids the agent sees did not match.
 - `autoRecall: false` works.

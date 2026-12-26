@@ -1,11 +1,10 @@
 ---
 created: 2026-05-28
-updated: 2026-05-28
+updated: 2026-12-26
 type: chore
 status: open
 priority: normal
 related: ['@codex-harness-compat', '@production-rollout-v06']
-epic: peculiarly-subdued-cherry
 labels:
 - v0.6
 - blocked-by:production-rollout-v06
@@ -39,3 +38,9 @@ The only place a faithful check is possible is on the upgraded host, so it belon
 ## Trigger / dependency
 
 Gated on the v2026.5.26 upgrade tracked by `@production-rollout-v06`. If that upgrade is deferred, this stays blocked. The runtime warning is the safety net until then.
+
+## Comments
+
+### 2026-12-26T16:26:41Z · @agent
+
+Status at 0.6.0: the references above to docs/v0.6, the warning in src/index.ts and the contract test are gone. The host now hands finished turns to commitTurn() in the same form for every harness, and native Codex runs support context engines. Not yet seen on a real Codex run: recall in the prompt, memory tools, and capture without reasoning or tool payloads. The live trial of 0.6.0 is the chance to check it.

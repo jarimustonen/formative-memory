@@ -1,13 +1,14 @@
 ---
 created: 2026-05-28
-updated: 2026-05-28
+updated: 2026-12-26
 type: improvement
 assignee: jari
-status: open
+status: done
 priority: normal
 epic: peculiarly-subdued-cherry
 related: ['@embedding-provider-contract']
 labels: [v0.6]
+closed: 2026-12-26
 ---
 
 # Decide local-transport adapter handling in embedding auto-select
@@ -23,3 +24,9 @@ Decision needed (two-sided, hence not bundled into the contract-adaptation chang
 - Option B: actively exclude transport==='local' from the auto-select loop. Risk: breaks a local-only host that set provider:'auto' with only a local adapter registered.
 
 Context: openclaw#85348 (local worker safety) is host-side and already inherited transparently via adapter.create(); none of the bundled in-scope providers (openai/ollama/lmstudio/gemini) are transport:'local'. See docs/v0.6/compat-audit.md 'Local-embedding-worker selection path'.
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+Decided: auto tries OpenAI and Gemini first, then the host's providers by their priority. A local provider is therefore chosen only when nothing with a key is available, or when it is set explicitly.

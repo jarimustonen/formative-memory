@@ -1,12 +1,13 @@
 ---
 created: 2026-04-11
-updated: 2026-04-14
+updated: 2026-12-26
 type: task
 reporter: jari
 assignee: jari
-status: in-progress
+status: done
 priority: high
 slug: particularly-normal-pocket
+closed: 2026-12-26
 ---
 
 # Write public-facing README.md
@@ -65,3 +66,9 @@ Key insight: every successful README shows a runnable code snippet within the fi
 - The GTM plan §3 has a draft README structure — use as starting point but verify against actual codebase state.
 - Installation and configuration must reflect the real plugin, not aspirational features.
 - Roadmap items must be honest about current status.
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+The README covers the scope and was revised for 0.6.0.

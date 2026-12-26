@@ -66,6 +66,11 @@ export class EmbeddingBackfill {
     return this.running;
   }
 
+  /** Wait for a run in progress to end. */
+  async idle(): Promise<void> {
+    await this.running?.catch(() => {});
+  }
+
   stop(): void {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);

@@ -603,6 +603,13 @@ describe("context engine", () => {
       expect(onCaptureQueued).toHaveBeenCalledOnce();
     });
 
+    it("does not capture incognito sessions", async () => {
+      const params = turn("t1", "I moved to Helsinki");
+      params.sessionKey = "agent:main:dashboard:incognito-1234";
+      await engine({ autoCapture: true }).commitTurn!(params);
+      expect(manager.getDatabase().countPendingCaptures()).toBe(0);
+    });
+
     it("throws and records nothing when writing fails, so that the host retries", async () => {
       const boat = await remember("The boat is painted blue");
       await engine().assemble(assemble("boat"));

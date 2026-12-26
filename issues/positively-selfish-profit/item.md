@@ -1,12 +1,13 @@
 ---
 created: 2026-04-09
-updated: 2026-04-16
+updated: 2026-12-26
 type: chore
 reporter: jari
 assignee: jari
-status: open
+status: done
 priority: normal
 slug: positively-selfish-profit
+closed: 2026-12-26
 ---
 
 # Upstream PRs to OpenClaw
@@ -44,3 +45,9 @@ Live-tested factory-context + updated plugin on a local OpenClaw instance. Key f
 - **decouple-templates** (#67554) — awaiting review
 - **service-start** — not yet submitted, waiting for upstream gap to stabilize
 - **SDK embedding exports** — dropped (standalone client solved the need)
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+The factory context was merged upstream (openclaw#67243) and is used. Memory plugins' services are started by the host. The template change (openclaw#67554) was closed upstream without merging; the plugin's own AGENTS.md cleanup covers it.

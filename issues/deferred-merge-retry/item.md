@@ -1,6 +1,6 @@
 ---
 created: 2026-05-28
-updated: 2026-05-28
+updated: 2026-12-26
 type: improvement
 assignee: jari
 status: open
@@ -30,3 +30,9 @@ Introduce a separate `last_merge_attempted_at` clock (distinct from the decay ch
 ## Decision deferred
 
 The current trade-off (lost-merge < double-decay) is acceptable for v0.6. Revisit if production merge-rate telemetry shows starvation.
+
+## Comments
+
+### 2026-12-26T16:26:41Z · @agent
+
+Still open in 0.6.0. Merging that fails because the language model is unavailable is now reported, but the pairs are likewise not queued for the next night.

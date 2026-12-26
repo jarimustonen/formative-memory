@@ -1,9 +1,10 @@
 ---
 created: 2026-06-04
-updated: 2026-06-04
+updated: 2026-12-26
 type: bug
-status: open
+status: fixed
 priority: normal
+closed: 2026-12-26
 ---
 
 # Silent data loss when embedding provider errors during store/autoCapture
@@ -46,3 +47,9 @@ it matters.
 - [[recall-quota-silent-empty]] — recall-side fix that established the
   pattern (BM25 fallback + `lastDegradedAt` + degraded notice).
 - [[moderately-gruesome-cork]] — broader FTS-only mode.
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+store() saves the text whatever happens to the embedding, and the vector is added later. Auto-capture turns wait in the database until their facts are stored. memory_store reports a pending vector; /memory-status and the nightly message show a lasting problem.

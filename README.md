@@ -442,6 +442,8 @@ To minimize external exposure:
   embedding provider.
 - Choose a provider whose data-retention policy you trust, or run a
   local OpenAI-compatible endpoint.
+- Incognito sessions are never auto-captured. The agent can still store something
+  there if you ask it to.
 - Keep `logQueries: false` (the default) if logs may be shared.
 
 ## CLI

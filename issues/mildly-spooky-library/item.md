@@ -1,11 +1,12 @@
 ---
 created: 2026-05-27
-updated: 2026-05-28
+updated: 2026-12-26
 type: improvement
-status: open
+status: obsolete
 priority: normal
 labels: [v0.6, follow-up]
 epic: peculiarly-subdued-cherry
+closed: 2026-12-26
 ---
 
 # Embedding identity fingerprint covers asymmetric input types
@@ -30,3 +31,8 @@ Two ways an existing DB can silently mix vector spaces:
 
 Surfaced by /llm-review on the embedding-stack-modernization diff. Flagged by gpt-5.5 and claude-opus-4-7 as the highest-impact issue that couldn't be fixed in-scope without affecting existing DBs.
 
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+queryInputType and documentInputType could never be set, because the manifest rejected them, and are removed. Gemini's text-embedding-004, the model with untagged vectors, is retired; such databases need /memory-reembed anyway. Vectors of another length than the current provider's are replaced by the backfill.

@@ -35,10 +35,12 @@ export class AutoCapture {
 
   /** Work through the turns that are due. Safe to call at any time. */
   run(): Promise<void> {
-    this.running ??= this.drain().finally(() => {
-      this.running = null;
-      this.scheduleRetry();
-    });
+    this.running ??= this.drain()
+      .catch((err) => this.options.logger?.warn("auto-capture: could not process turns", err))
+      .finally(() => {
+        this.running = null;
+        this.scheduleRetry();
+      });
     return this.running;
   }
 

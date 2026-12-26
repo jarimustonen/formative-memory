@@ -1,12 +1,13 @@
 ---
 created: 2026-04-19
-updated: 2026-04-19
+updated: 2026-12-26
 type: improvement
 reporter: jari
 assignee: jari
-status: open
+status: done
 priority: normal
 slug: absolutely-quarrelsome-aunt
+closed: 2026-12-26
 ---
 
 # Surface consolidation errors through notification system
@@ -36,3 +37,9 @@ Only `off` + explicit opt-out (e.g. a future `consolidation.errorNotification: f
 - [ ] `detailed` mode shows full error info
 - [ ] Do not change the existing success notification behavior
 - [ ] Tests for error notification routing
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+Consolidation and temporal errors are sent to the user at the default level "errors" and above. "off" stays silent on purpose: whoever chose it asked for no messages. Since 0.6.0 the nightly message also covers embeddings and merging that keep failing.

@@ -1,11 +1,12 @@
 ---
 created: 2026-05-27
-updated: 2026-05-27
+updated: 2026-12-26
 type: epic
 owner: jari
-status: open
+status: obsolete
 priority: high
 labels: [v0.6]
+closed: 2026-12-26
 ---
 
 # OpenClaw upstream adaptation → v2026.5.26 (v0.6 milestone)
@@ -78,3 +79,9 @@ This epic supersedes the earlier scope (v2026.4.15–v2026.5.22) by extending th
 ## Reference
 
 - Detailed per-release impact notes (private): `homebase:dev-support/formative-memory/openclaw/openclaw-releases/v2026.4.20.md` ... `v2026.5.22.md`. Refresh through v2026.5.26 tracked by `@release-tracker-refresh`.
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+Targeted OpenClaw 2026.5.26, which 0.6.0 no longer supports. The children are closed, or stay open on their own.

@@ -272,7 +272,9 @@ export function createContextEngine(options: ContextEngineOptions): ContextEngin
     const messages = [...params.messages];
     const db = getManager().getDatabase();
     const captureText =
-      options.autoCapture && !params.isHeartbeat ? extractTurnContent(messages, 0) : null;
+      options.autoCapture && !params.isHeartbeat && !isIncognito(sessionKey)
+        ? extractTurnContent(messages, 0)
+        : null;
 
     const isNew = db.transaction(() => {
       if (!db.insertCommittedTurn(params.turnKey, new Date().toISOString(), captureText)) {
@@ -377,6 +379,11 @@ export function createInactiveContextEngine(): ContextEngine {
     ingest: async () => ({ ingested: false }),
     compact: async (params) => delegateCompactionToRuntime(params),
   };
+}
+
+/** The host promises to keep nothing of these; the key segment is reserved for them. */
+function isIncognito(sessionKey: string): boolean {
+  return /:incognito-[^:]*$/i.test(sessionKey.trim());
 }
 
 /** Events in the coming days, injected whether or not they match the query. */

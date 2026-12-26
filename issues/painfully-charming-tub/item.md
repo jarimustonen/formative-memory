@@ -1,11 +1,12 @@
 ---
 created: 2026-05-27
-updated: 2026-05-28
+updated: 2026-12-26
 type: improvement
-status: open
+status: done
 priority: normal
 labels: [v0.6, follow-up]
 epic: peculiarly-subdued-cherry
+closed: 2026-12-26
 ---
 
 # Bulk document embedding path for migration
@@ -24,3 +25,9 @@ After the asymmetric-input refactor, the internal `EmbeddingProvider` interface 
 ## Background
 
 Surfaced by /llm-review on the embedding-stack-modernization diff. Raised by all four reviewers as the missing performance escape hatch from the single-text interface split. Out of scope for the modernization issue (which focused on adopting asymmetric input, not refactoring migration), but a natural follow-up.
+
+## Resolution
+
+### 2026-12-26T16:26:41Z · @issuectl
+
+Imports store text first, and the backfill embeds it in batches of 32.

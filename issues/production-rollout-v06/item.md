@@ -1,11 +1,10 @@
 ---
 created: 2026-05-27
-updated: 2026-05-31
+updated: 2026-12-26
 type: chore
 assignee: jari
 status: open
 priority: high
-epic: peculiarly-subdued-cherry
 labels:
 - v0.6
 - blocked-by:openclaw-compat-audit
@@ -35,3 +34,9 @@ Roll v0.6 of formative-memory (compatible with OpenClaw v2026.5.26) into Sylvia 
 
 - Blocked by: openclaw-compat-audit, embedding-provider-contract, compaction-safety
 - Related: integration-test-harness (provides automated verification before manual prod-bump)
+
+## Comments
+
+### 2026-12-26T16:26:41Z · @agent
+
+0.6.0 now targets OpenClaw 2026.10.5 and newer. Database: one new table, same schema version, and 0.5.5 still opens it. Rollback: install 0.5.5 again. Left to do: a live trial on one host, a night of consolidation there, then the other host. Publishing waits for that.

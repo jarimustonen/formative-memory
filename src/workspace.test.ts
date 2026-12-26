@@ -164,6 +164,23 @@ describe("the provider the vectors came from", () => {
     expect(ws.manager.getDatabase().getState("embedding_dimensions")).toBe("5");
   });
 
+  it("does not leak vectors requested before /memory-reembed into the new set", async () => {
+    await withVectors();
+    const old = provider("gemini", "old-model");
+    const ws = workspace({ embedding: { provider: "auto" } });
+    let answer!: (vectors: number[][]) => void;
+    vi.mocked(old.embedDocuments).mockReturnValueOnce(new Promise((done) => (answer = done)));
+    const storing = remember(ws, "The car is red");
+    await vi.waitFor(() => expect(old.embedDocuments).toHaveBeenCalled());
+    provider("openai", "small", 5);
+    await ws.reembed();
+    answer([[9, 9, 9]]);
+    const { id } = await storing;
+    expect(vectorOf(ws, id)).toBeNull();
+    await ws.backfill!.run();
+    expect(vectorOf(ws, id)).toHaveLength(5);
+  });
+
   it("stays when /memory-reembed cannot reach the new provider", async () => {
     const id = await withVectors();
     provider("openai").fail = new Error("401");
