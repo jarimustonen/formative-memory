@@ -1,6 +1,6 @@
 ---
 created: 2026-05-27
-updated: 2026-12-26
+updated: 2026-12-27
 type: chore
 assignee: jari
 status: open
@@ -48,3 +48,7 @@ Installed on the first production host. All memories, associations and vectors k
 ### 2026-12-26T19:32:07Z · @agent
 
 0.6.0 is published on npm from the v0.6.0 tag, with provenance. Later versions need only a tag. The second host gets automatic recall and capture too, once the first host's night has been checked.
+
+### 2026-12-27T05:07:53Z · @agent
+
+0.6.1 runs on both production hosts, with automatic recall and capture on both. 0.6.0 gave the memory to a helper agent that ran first after the restart; checked on both hosts that a helper running first now gets nothing and the main agent gets its memories. The first host's nightly consolidation went through. Left: the second host's first night.
