@@ -1,6 +1,6 @@
 {
   "name": "formative-memory",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Memory plugin for OpenClaw. Agent's memories strengthen through use, fade when unused, and consolidate overnight.",
   "keywords": [
     "ai-agents",

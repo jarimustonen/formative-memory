@@ -167,7 +167,19 @@ describe("other agents on the host", () => {
     expect(await on.before_agent_reply.handler(event, ctx)).toBeUndefined();
   });
 
-  it("are the ones that come second when no default is configured", () => {
+  it.each([
+    [{ entries: { helper: {}, main: {} } }, "main"],
+    [{ entries: { main: {}, sys: {} }, defaults: { systemAgent: { agentId: "sys" } } }, "sys"],
+    [{ list: [{ id: "helper" }, { id: "main" }] }, "main"],
+    [{ entries: { first: {}, second: {} } }, "first"],
+  ])("do not get the memory by running first when no default is marked", (agents, served) => {
+    const { toolFactory } = register({}, { noDefaultAgent: true, agents });
+    expect(toolFactory({ agentDir: "/agents/helper" })).toBeNull();
+    expect(toolFactory({ agentDir: "/agents/second" })).toBeNull();
+    expect(toolFactory({ agentDir: `/agents/${served}` })).toHaveLength(5);
+  });
+
+  it("are the ones that come second when no agents are configured", () => {
     const { toolFactory } = register({}, { noDefaultAgent: true });
     expect(toolFactory({ agentDir: "/agents/a" })).toHaveLength(5);
     expect(toolFactory({ agentDir: "/agents/b" })).toBeNull();

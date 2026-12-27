@@ -351,6 +351,11 @@ Databases made with Gemini's retired `text-embedding-004` need this once.
 The memory belongs to OpenClaw's default agent. Other agents on the same host
 neither see it nor write to it.
 
+With several agents, name the owner in `agents.defaults.systemAgent.agentId`.
+Older OpenClaw versions also need it for the language model calls that
+auto-capture and merging make. Without it, the memory belongs to `main`, or to
+the first agent configured.
+
 ## Disabling Overlapping Memory Features
 
 OpenClaw has memory features of its own that overlap with this plugin. The

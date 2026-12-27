@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 — 2026-12-27
+
+### Fixed
+
+- With several agents and no default, the memory went to whichever agent ran
+  first after a restart, and the others got none. It now belongs to the agent in
+  `agents.defaults.systemAgent`, else to `main`, else to the first one configured.
+
 ## 0.6.0 — 2026-12-26
 
 Makes the plugin work on current OpenClaw. On hosts from 2026.10 on, 0.5.5 no

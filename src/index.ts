@@ -66,15 +66,39 @@ type ServedAgent = { agentId?: string; agentDir?: string; workspaceDir?: string 
  * than shown someone else's.
  */
 function resolveServedAgent(api: OpenClawPluginApi, cfg: OpenClawConfig): ServedAgent {
+  const agentId = resolveServedAgentId(cfg);
+  if (!agentId) return {}; // nothing to choose from: serve the first one that shows up
+  return {
+    agentId,
+    agentDir: api.runtime.agent.resolveAgentDir(cfg, agentId),
+    workspaceDir: api.runtime.agent.resolveAgentWorkspaceDir(cfg, agentId),
+  };
+}
+
+/**
+ * The host names no default when several agents are configured. The choice must
+ * then not depend on which agent happens to run first, or a helper agent takes
+ * the memory after a restart. The system agent owns the host's own background
+ * work, including our language model calls.
+ */
+function resolveServedAgentId(cfg: OpenClawConfig): string | undefined {
   try {
-    const agentId = resolveDefaultAgentId(cfg);
-    return {
-      agentId,
-      agentDir: api.runtime.agent.resolveAgentDir(cfg, agentId),
-      workspaceDir: api.runtime.agent.resolveAgentWorkspaceDir(cfg, agentId),
-    };
+    return resolveDefaultAgentId(cfg);
   } catch {
-    return {}; // no default agent configured: serve the first one that shows up
+    const agents = cfg.agents as
+      | {
+          defaults?: { systemAgent?: { agentId?: string } };
+          entries?: Record<string, unknown>;
+          list?: { id: string }[];
+        }
+      | undefined;
+    const systemAgent = agents?.defaults?.systemAgent?.agentId;
+    if (systemAgent) return systemAgent;
+    const ids = [
+      ...Object.keys(agents?.entries ?? {}),
+      ...(agents?.list ?? []).map((agent) => agent.id),
+    ];
+    return ids.includes("main") ? "main" : ids[0];
   }
 }
 

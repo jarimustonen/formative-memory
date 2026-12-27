@@ -160,6 +160,13 @@ async function main() {
     assert.equal(config.plugins.slots.contextEngine, "formative-memory");
     // The setup from the README.
     config.plugins.entries["memory-core"] = { enabled: false };
+    // With several agents the host names no default, only a system agent.
+    config.agents.ownership = "explicit";
+    config.agents.defaults.systemAgent = { agentId: "main" };
+    config.agents.entries = {
+      helper: { workspace: join(home, "helper") },
+      main: { workspace: join(home, "workspace") },
+    };
     config.plugins.entries["formative-memory"] = {
       enabled: true,
       hooks: { allowConversationAccess: true },
@@ -193,6 +200,14 @@ async function main() {
   );
 
   // -- Conversation --
+
+  step("leaves a helper agent that runs first without memory");
+  await openclaw("agent", "--agent", "helper", "--message", "Where is the sailing boat?");
+  assert.ok(stub.state.chats.length > 0);
+  assert.ok(
+    !stub.state.chats.some((chat) => JSON.stringify(chat.messages).includes("<memory_context>")),
+  );
+  assert.equal(query("SELECT * FROM committed_turns").length, 0);
 
   step("recalls into the prompt");
   await say("Where does the sailing boat spend the winter?");

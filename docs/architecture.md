@@ -67,7 +67,7 @@ sequenceDiagram
 
 **Engine lifetime.** The host builds a new engine for each turn. State that spans turns, such as the ledgers, lives in the plugin and is keyed by session.
 
-**One agent.** A database belongs to the host's default agent. Other agents get no memory tools and an engine that does nothing, instead of someone else's memories.
+**One agent.** A database belongs to the host's default agent. If the host has several agents and names no default, it belongs to the one in `agents.defaults.systemAgent`, else to `main`, else to the first one configured. Other agents get no memory tools and an engine that does nothing, instead of someone else's memories.
 
 **Auto-capture** (`src/auto-capture.ts`) sends finished turns to a language model that picks out durable facts. The turn's text (at most 4,000 characters) waits in `committed_turns.capture_text` and is erased once its facts are stored. A failure is retried with growing pauses for up to 30 days. A turn is dropped, with an error in the log, only after that or when a working model gives three unusable answers. Heartbeats are not captured.
 
