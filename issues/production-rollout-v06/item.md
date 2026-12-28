@@ -1,9 +1,9 @@
 ---
 created: 2026-05-27
-updated: 2026-12-27
+updated: 2026-12-28
 type: chore
 assignee: jari
-status: open
+status: done
 priority: high
 labels:
 - v0.6
@@ -11,6 +11,7 @@ labels:
 - blocked-by:embedding-provider-contract
 - blocked-by:compaction-safety
 - blocked-by:fix-typecheck-regression-v06
+closed: 2026-12-28
 ---
 
 # Production rollout for Sylvia + Metka (v0.6)
@@ -52,3 +53,9 @@ Installed on the first production host. All memories, associations and vectors k
 ### 2026-12-27T05:07:53Z · @agent
 
 0.6.1 runs on both production hosts, with automatic recall and capture on both. 0.6.0 gave the memory to a helper agent that ran first after the restart; checked on both hosts that a helper running first now gets nothing and the main agent gets its memories. The first host's nightly consolidation went through. Left: the second host's first night.
+
+## Resolution
+
+### 2026-12-28T04:09:22Z · @issuectl
+
+The nightly consolidation completed without errors on both hosts with 0.6.1: reinforcement, decay, pruning and, where there were candidates, merging. Helper agents ran often on the first host in between and got no memory.
